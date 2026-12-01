@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Token } from "../types";
-import { graduationStats } from "./graduationStats";
+import { graduationPercent, graduationStats } from "./graduationStats";
 
 const base: Token = {
   address: "0x65014eDD6ea4A53152780742360Fb4685Abab689",
@@ -41,4 +41,31 @@ test("market cap at graduation is target price times supply", () => {
 
 test("no target price means no graduation market cap", () => {
   expect(graduationStats(base).targetMarketCap).toBeNull();
+});
+
+test("graduation percent is WETH raised over target, not tokens sold", () => {
+  expect(
+    graduationPercent({
+      ...base,
+      progress: 53.9,
+      curveLiquidityWeth: 0.758,
+      graduationTargetWeth: "4",
+    }),
+  ).toBeCloseTo(18.95);
+});
+
+test("graduation percent is full once sold out or graduated, and clamps rounding", () => {
+  expect(graduationPercent({ ...base, graduated: true })).toBe(100);
+  expect(graduationPercent({ ...base, pending: true })).toBe(100);
+  expect(
+    graduationPercent({
+      ...base,
+      curveLiquidityWeth: 4.0000001,
+      graduationTargetWeth: "4",
+    }),
+  ).toBe(100);
+});
+
+test("graduation percent is unknown without a WETH target", () => {
+  expect(graduationPercent({ ...base, curveLiquidityWeth: 1 })).toBeNull();
 });

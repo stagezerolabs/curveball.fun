@@ -37,3 +37,13 @@ export function graduationStats(token: Token) {
     targetMarketCap: targetMarketCap(token),
   };
 }
+
+/**
+ * The one graduation figure the UI shows: WETH raised over the WETH target, 0–100.
+ * Tokens sold runs ahead of this because the curve's price rises as it sells.
+ */
+export function graduationPercent(token: Token): number | null {
+  if (token.graduated || token.pending) return 100;
+  const { quoteProgress } = graduationStats(token);
+  return quoteProgress === null ? null : Math.min(100, Math.max(0, quoteProgress));
+}

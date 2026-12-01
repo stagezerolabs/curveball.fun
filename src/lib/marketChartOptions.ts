@@ -123,22 +123,26 @@ export function buildMarketChartOptions(
     ],
     series: [
       {
-        type: "candlestick" as const,
+        type: "line" as const,
         name: "Market cap",
-        data: candles.map((candle) => [
-          candle.open,
-          candle.close,
-          candle.low,
-          candle.high,
-        ]),
-        barWidth: "58%",
-        barMaxWidth: 22,
-        itemStyle: {
-          color: `${colors.lime}aa`,
-          color0: `${colors.orange}aa`,
-          borderColor: colors.lime,
-          borderColor0: colors.orange,
-          borderWidth: 1,
+        data: candles.map((candle) => candle.close),
+        showSymbol: false,
+        symbol: "circle",
+        symbolSize: 6,
+        lineStyle: { color: colors.lime, width: 2 },
+        itemStyle: { color: colors.lime },
+        areaStyle: {
+          color: {
+            type: "linear" as const,
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: `${colors.lime}33` },
+              { offset: 1, color: `${colors.lime}00` },
+            ],
+          },
         },
         markLine: latest
           ? {

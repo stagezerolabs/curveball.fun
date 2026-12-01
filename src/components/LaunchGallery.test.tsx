@@ -58,12 +58,11 @@ test("the summary shows graduation progress like the market panel", () => {
   );
   expect(html).not.toContain("<h2");
   expect(html).toContain("$ALPHA");
-  expect(html).toContain("Curve tokens sold");
-  expect(html).toContain("24.4%");
+  expect(html).not.toContain("Curve tokens sold");
+  expect(html).not.toContain("24.4%");
+  expect(html).toContain("WETH raised");
+  expect(html).toContain("0.2425 / 4 WETH");
   expect(html).toContain("Current cap");
-  expect(html).toContain("Net WETH raised");
-  expect(html).toContain("4 WETH");
-  expect(html).toContain("WETH target filled");
   expect(html).toContain("6.1%");
   expect(html).toContain("Market cap at graduation");
   expect(html).not.toContain("View market");
@@ -72,6 +71,6 @@ test("the summary shows graduation progress like the market panel", () => {
 test("a graduated launch shows only its market cap", () => {
   const html = render(<LaunchSummary token={token({ graduated: true })} />);
   expect(html).toContain("Current cap");
-  expect(html).not.toContain("Curve tokens sold");
+  expect(html).not.toContain("WETH raised");
   expect(html).not.toContain("Market cap at graduation");
 });

@@ -15,7 +15,7 @@ import {
 import { activeChainId, launchpadAddress } from "../lib/web3";
 import { selectTradeState } from "../lib/marketState";
 import { factoryForToken } from "../lib/marketFactories";
-import { graduationStats } from "../lib/graduationStats";
+import { graduationPercent, graduationStats } from "../lib/graduationStats";
 import type { Token } from "../types";
 import { UsdAmount } from "./UsdAmount";
 
@@ -84,8 +84,9 @@ export function MilestonePanel({
       graduateMarket: (token: Address, factory?: Address) => Promise<void>;
     };
 
-  const { progress, quoteTarget, quoteRaised, quoteProgress, targetMarketCap } =
+  const { quoteTarget, quoteRaised, quoteProgress, targetMarketCap } =
     graduationStats(token);
+  const raisedPercent = graduationPercent(token) ?? 0;
   const hasQuoteTarget = quoteTarget !== null;
   const marketFactory = launchpadAddress
     ? factoryForToken(token.factory)
@@ -156,21 +157,25 @@ export function MilestonePanel({
             onClick={() => toggleDetail("progress")}
           >
             <span className="fee-split-heading">
-              <span>Curve tokens sold</span>
+              <span>WETH raised</span>
               <span className="fee-split-meta">
-                <strong>{formatPercent(progress)}</strong>
+                <strong>
+                  {hasQuoteTarget
+                    ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} WETH`
+                    : "—"}
+                </strong>
                 <InfoIcon />
               </span>
             </span>
             <span
               className="milestone-bar"
               role="progressbar"
-              aria-valuenow={Math.round(progress)}
+              aria-valuenow={Math.round(raisedPercent)}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="Curve tokens sold"
+              aria-label="WETH raised toward graduation"
             >
-              <span style={{ width: formatPercent(progress) }} />
+              <span style={{ width: formatPercent(raisedPercent) }} />
             </span>
           </button>
           <dl
@@ -185,19 +190,10 @@ export function MilestonePanel({
             </div>
             {hasQuoteTarget &&
               (quoteProgress !== null ? (
-                <>
-                  <div>
-                    <dt>Net WETH raised</dt>
-                    <dd>
-                      {formatEthAmount(quoteRaised)} /{" "}
-                      {formatEthAmount(quoteTarget)} WETH
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>WETH target filled</dt>
-                    <dd>{formatPercent(quoteProgress)}</dd>
-                  </div>
-                </>
+                <div>
+                  <dt>Target filled</dt>
+                  <dd>{formatPercent(quoteProgress)}</dd>
+                </div>
               ) : (
                 <div>
                   <dt>Graduation target</dt>

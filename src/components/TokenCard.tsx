@@ -7,6 +7,7 @@ import {
   formatRelativeTime,
 } from "../lib/format.js";
 import { getMarketDisplayStatus } from "../lib/marketState";
+import { graduationPercent } from "../lib/graduationStats";
 import type { Navigate, Token } from "../types";
 
 export function TokenCard({
@@ -48,16 +49,18 @@ export function TokenCard({
               </strong>
             </span>
             <span className="tcard-figure-end">
-              <small>{token.graduated ? "Status" : "Curve sold"}</small>
+              <small>{token.graduated ? "Status" : "Raised"}</small>
               <strong>
-                {token.graduated ? "Complete" : formatPercent(token.progress)}
+                {token.graduated
+                  ? "Complete"
+                  : formatPercent(graduationPercent(token))}
               </strong>
             </span>
           </span>
 
           {!token.graduated && (
             <span className="tcard-progress" aria-hidden="true">
-              <span style={{ width: formatPercent(token.progress) }} />
+              <span style={{ width: formatPercent(graduationPercent(token)) }} />
             </span>
           )}
 

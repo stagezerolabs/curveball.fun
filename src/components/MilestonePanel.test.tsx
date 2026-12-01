@@ -6,7 +6,7 @@ import { wagmiConfig } from "../lib/web3";
 import type { Token } from "../types";
 import { MilestonePanel } from "./MilestonePanel";
 
-test("graduation panel distinguishes curve tokens sold from WETH raised", () => {
+test("graduation panel shows WETH raised toward the target, not tokens sold", () => {
   const token: Token = {
     address: "0x65014eDD6ea4A53152780742360Fb4685Abab689",
     creator: "0x1111111111111111111111111111111111111111",
@@ -25,9 +25,9 @@ test("graduation panel distinguishes curve tokens sold from WETH raised", () => 
       </WagmiProvider>
     </QueryClientProvider>,
   );
-  expect(html).toContain("Curve tokens sold");
-  expect(html).toContain("24.4%");
+  expect(html).not.toContain("Curve tokens sold");
+  expect(html).not.toContain("24.4%");
   expect(html).toContain("WETH raised");
+  expect(html).toContain("0.242 / 4 WETH");
   expect(html).toContain("6.1%");
-  expect(html).toContain("4 WETH");
 });

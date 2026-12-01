@@ -4005,108 +4005,6 @@ select:focus-visible {
   position: absolute;
   z-index: 2;
 }
-.market-deposits-panel {
-  background: var(--panel);
-  border-radius: 12px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 24px;
-}
-.market-deposits-head {
-  align-items: center;
-  display: flex;
-  gap: 24px;
-  justify-content: space-between;
-  min-height: 92px;
-  padding-bottom: 22px;
-}
-.market-deposits-head p {
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 6px;
-}
-.market-deposits-head strong {
-  display: block;
-  font-size: clamp(30px, 4vw, 46px);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
-}
-.market-deposits-controls {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-}
-.market-deposits-currency {
-  align-items: center;
-  background: var(--raise);
-  border-radius: 10px;
-  display: flex;
-  padding: 4px;
-}
-.market-deposits-currency button {
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 34px;
-  padding: 7px 11px;
-}
-.market-deposits-currency button:hover {
-  color: var(--ink);
-}
-.market-deposits-currency button.active {
-  background: color-mix(in srgb, var(--ink) 10%, var(--raise));
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink);
-}
-.market-deposits-currency button:focus-visible,
-.market-deposits-range select:focus-visible {
-  outline: 2px solid var(--lime);
-  outline-offset: 2px;
-}
-.market-deposits-range select {
-  appearance: auto;
-  background: var(--raise);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--ink);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 42px;
-  padding: 8px 12px;
-}
-.market-deposits-stage {
-  background: var(--raise);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  min-height: 300px;
-  overflow: hidden;
-  position: relative;
-}
-.market-deposits-canvas {
-  height: 300px;
-  width: 100%;
-}
-.market-deposits-message {
-  align-items: center;
-  border: 0;
-  border-radius: 0;
-  color: var(--muted);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  margin: 0;
-  min-height: 300px;
-  position: absolute;
-  z-index: 2;
-}
 /* Trade panel */
 .side-toggle {
   background: var(--raise);
@@ -4883,25 +4781,6 @@ select:focus-visible {
   }
   .market-chart-canvas {
     height: 340px;
-  }
-  .market-deposits-panel {
-    padding: 16px;
-  }
-  .market-deposits-head {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .market-deposits-controls {
-    justify-content: space-between;
-  }
-  .market-deposits-stage,
-  .market-deposits-canvas,
-  .market-deposits-message {
-    min-height: 260px;
-  }
-  .market-deposits-canvas {
-    height: 260px;
   }
   .market-sidebar {
     grid-template-columns: minmax(0, 1fr);

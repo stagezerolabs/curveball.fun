@@ -3,6 +3,7 @@ import { AppLink } from "./Navigation";
 import { TokenAvatar } from "./TokenAvatar";
 import { UsdAmount } from "./UsdAmount";
 import { formatPercent } from "../lib/format.js";
+import { graduationPercent } from "../lib/graduationStats";
 import type { Navigate, Token } from "../types";
 
 export function Featured({
@@ -18,7 +19,10 @@ export function Featured({
     () =>
       [...tokens]
         .filter((token) => !token.graduated)
-        .sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1))
+        .sort(
+          (a, b) =>
+            (graduationPercent(b) ?? -1) - (graduationPercent(a) ?? -1),
+        )
         .slice(0, 3),
     [tokens],
   );
@@ -56,8 +60,8 @@ export function Featured({
               </strong>
             </span>
             <span className="featured-leader-value">
-              <strong>{formatPercent(leader.progress)}</strong>
-              <small>curve sold</small>
+              <strong>{formatPercent(graduationPercent(leader))}</strong>
+              <small>raised</small>
             </span>
           </span>
         </AppLink>
@@ -77,8 +81,8 @@ export function Featured({
                   <small>{token.name}</small>
                 </span>
                 <span className="featured-contender-value">
-                  <strong>{formatPercent(token.progress)}</strong>
-                  <small>sold</small>
+                  <strong>{formatPercent(graduationPercent(token))}</strong>
+                  <small>raised</small>
                 </span>
               </AppLink>
             ))}

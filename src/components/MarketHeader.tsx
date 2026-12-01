@@ -1,13 +1,14 @@
 import { ArrowIcon } from "./ArrowIcon";
 import { motion, useReducedMotion } from "motion/react";
 import { TokenAvatar } from "./TokenAvatar";
-import { formatPercent } from "../lib/format.js";
+import { formatEthAmount } from "../lib/format.js";
 import type { Token } from "../types";
 import { getMarketDisplayStatus } from "../lib/marketState";
 import { UsdAmount } from "./UsdAmount";
 import type { MarketPriceChange } from "../lib/marketChart";
 import type { MarketPreviewStats } from "../lib/marketPreviewStats";
 import { formatMarketAge, formatMarketCount } from "../lib/marketDisplay";
+import { graduationPercent, graduationStats } from "../lib/graduationStats";
 
 function Socials({ token }: { token: Token }) {
   const links = [
@@ -76,18 +77,17 @@ export function MarketHeader({
   activityStats?: MarketPreviewStats;
 }) {
   const quoteSymbol = token.quoteSymbol ?? "WETH";
-  const soldPercent = token.graduated
-    ? 100
-    : Math.min(100, Math.max(0, token.progress ?? 0));
+  const { quoteRaised, quoteTarget } = graduationStats(token);
+  const raisedPercent = graduationPercent(token) ?? 0;
   const status = getMarketDisplayStatus(token);
   const prefersReducedMotion = useReducedMotion();
   const pulseBondingProgress =
     !prefersReducedMotion &&
     status.kind === "live" &&
-    soldPercent > 0 &&
-    soldPercent < 100;
-  const pulseDuration = 2.6 - soldPercent * 0.017;
-  const pulseDim = 0.9 - soldPercent * 0.0015;
+    raisedPercent > 0 &&
+    raisedPercent < 100;
+  const pulseDuration = 2.6 - raisedPercent * 0.017;
+  const pulseDim = 0.9 - raisedPercent * 0.0015;
   const direction =
     marketCapChange?.percent == null
       ? "unavailable"
@@ -174,19 +174,24 @@ export function MarketHeader({
             </dd>
           </div>
           <div className="market-stat-progress">
-            <dt>Curve sold</dt>
-            <dd>{token.graduated ? "100%" : formatPercent(token.progress)}</dd>
+            <dt>Total deposits</dt>
+            <dd>
+              <UsdAmount
+                weth={token.graduated ? quoteTarget : quoteRaised}
+                compact
+              />
+            </dd>
             <dd className="market-stat-progress-track">
               <progress
                 className="visually-hidden"
-                aria-label="Curve sold"
-                value={soldPercent}
+                aria-label="WETH raised toward graduation"
+                value={Math.round(raisedPercent * 100) / 100}
                 max={100}
               />
               <span className="market-bonding-track" aria-hidden="true">
                 <motion.span
                   className="market-bonding-fill"
-                  style={{ width: `${soldPercent}%` }}
+                  style={{ width: `${raisedPercent}%` }}
                   initial={false}
                   animate={
                     pulseBondingProgress
@@ -216,7 +221,9 @@ export function MarketHeader({
               </span>
             </dd>
             <dd className="market-stat-note">
-              {status.kind === "live" ? "To graduation" : status.label}
+              {status.kind === "live" && quoteTarget !== null
+                ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} ${quoteSymbol} to graduation`
+                : status.label}
             </dd>
           </div>
         </dl>

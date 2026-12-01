@@ -4,6 +4,7 @@ import { UsdAmount } from "./UsdAmount";
 import { getMarketDisplayStatus } from "../lib/marketState";
 import { useTraderName } from "../social/useTraderName";
 import type { MarketPreviewStatsByToken } from "../lib/marketPreviewStats";
+import { graduationPercent } from "../lib/graduationStats";
 import type { Navigate, Token } from "../types";
 
 function MarketCardCreator({ address }: { address: Token["creator"] }) {
@@ -83,9 +84,7 @@ export function MarketList({
           {tokens.map((token, index) => {
             const status = getMarketDisplayStatus(token);
             const stats = previewStats[token.address.toLowerCase()];
-            const soldPercent = token.graduated
-              ? 100
-              : Math.min(100, Math.max(0, token.progress ?? 0));
+            const raisedPercent = graduationPercent(token) ?? 0;
             return (
               <li key={token.address}>
                 <article
@@ -188,9 +187,9 @@ export function MarketList({
                   ) : null}
                   <progress
                     className="market-card-progress-track"
-                    value={soldPercent}
+                    value={raisedPercent}
                     max={100}
-                    aria-label={`${token.name} curve sold`}
+                    aria-label={`${token.name} WETH raised toward graduation`}
                   />
                   <div className="market-card-footer">
                     <span className="market-card-fee">
@@ -201,7 +200,7 @@ export function MarketList({
                     <span className="market-card-curve">
                       {token.graduated
                         ? "Graduated · 100%"
-                        : `${soldPercent.toFixed(1)}% sold`}
+                        : `${raisedPercent.toFixed(1)}% raised`}
                     </span>
                   </div>
                 </article>

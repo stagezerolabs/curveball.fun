@@ -3,6 +3,7 @@ import { TokenAvatar } from "./TokenAvatar";
 import { UsdAmount } from "./UsdAmount";
 import { formatAddress, formatPercent } from "../lib/format.js";
 import { getMarketDisplayStatus } from "../lib/marketState";
+import { graduationPercent } from "../lib/graduationStats";
 import type { Navigate, Token } from "../types";
 
 export function DiscoveryCard({
@@ -14,9 +15,7 @@ export function DiscoveryCard({
   index: number;
   navigate: Navigate;
 }) {
-  const progress = token.graduated
-    ? 100
-    : Math.min(100, Math.max(0, token.progress ?? 0));
+  const progress = graduationPercent(token) ?? 0;
   const status = getMarketDisplayStatus(token);
 
   return (
@@ -46,12 +45,12 @@ export function DiscoveryCard({
           </span>
           <span
             className="discovery-card-progress"
-            aria-label={`${formatPercent(progress)} of curve sold`}
+            aria-label={`${formatPercent(progress)} of graduation target raised`}
           >
             <span style={{ width: `${progress}%` }} />
           </span>
           <span className="discovery-card-progress-label">
-            {token.graduated ? "Graduated" : `${formatPercent(progress)} sold`}
+            {token.graduated ? "Graduated" : `${formatPercent(progress)} raised`}
           </span>
         </span>
       </AppLink>

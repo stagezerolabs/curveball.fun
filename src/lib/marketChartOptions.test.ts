@@ -9,7 +9,7 @@ const colors = {
 };
 
 describe("market chart options", () => {
-  test("maps OHLC values in ECharts order and keeps volume in its own pane", () => {
+  test("draws market cap as a line of closes and keeps volume in its own pane", () => {
     const options = buildMarketChartOptions(
       [
         { time: 60, open: 2, high: 4, low: 1, close: 3, volume: 7 },
@@ -18,15 +18,12 @@ describe("market chart options", () => {
       colors,
     );
 
-    expect(options.series[0].data).toEqual([
-      [2, 3, 1, 4],
-      [3, 2, 2, 5],
-    ]);
+    expect(options.series[0].type).toBe("line");
+    expect(options.series[0].data).toEqual([3, 2]);
+    expect(options.series[0].lineStyle?.color).toBe(colors.lime);
     expect(options.series[1].data).toEqual([7, 9]);
     expect(options.series[1].xAxisIndex).toBe(1);
     expect(options.series[1].yAxisIndex).toBe(1);
-    expect(options.series[0].itemStyle.borderColor).toBe(colors.lime);
-    expect(options.series[0].itemStyle.borderColor0).toBe(colors.orange);
   });
 
   test("labels daily candles with dates", () => {

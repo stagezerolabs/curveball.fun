@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as echarts from "echarts/core";
-import { BarChart, CandlestickChart } from "echarts/charts";
+import { BarChart, LineChart } from "echarts/charts";
 import {
   DataZoomComponent,
   GridComponent,
@@ -11,7 +11,6 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 import { usePublicClient } from "wagmi";
 import { MarketActivity } from "./MarketActivity";
-import { MarketDepositsChart } from "./MarketDepositsChart";
 import { UsdAmount, useEthUsdRate } from "./UsdAmount";
 import { curveLaunchpadAbi } from "../sdk/contracts";
 import { activeChainId, activeDeploymentBlock } from "../lib/web3";
@@ -40,7 +39,7 @@ import type { Navigate, Token } from "../types";
 
 echarts.use([
   BarChart,
-  CandlestickChart,
+  LineChart,
   DataZoomComponent,
   GridComponent,
   MarkLineComponent,
@@ -359,7 +358,7 @@ export function MarketChart({
         usdPerEth,
       ),
     );
-    // Don't yank the OHLC readout back to the latest candle while the user is
+    // Don't yank the market cap readout back to the latest candle while the user is
     // examining an earlier bar; a fresh poll shouldn't disturb an active hover.
     // Switching interval rebuilds the view, so reset then.
     if (!hoveringRef.current || previousIntervalRef.current !== interval) {
@@ -378,28 +377,10 @@ export function MarketChart({
         <header className="market-chart-head">
           <dl
             className="market-chart-ohlc"
-            aria-label="Candle market cap and volume"
+            aria-label="Market cap and volume"
           >
             <div>
-              <dt>O</dt>
-              <dd>
-                <UsdAmount weth={hover?.open} compact />
-              </dd>
-            </div>
-            <div>
-              <dt>H</dt>
-              <dd>
-                <UsdAmount weth={hover?.high} compact />
-              </dd>
-            </div>
-            <div>
-              <dt>L</dt>
-              <dd>
-                <UsdAmount weth={hover?.low} compact />
-              </dd>
-            </div>
-            <div>
-              <dt>C</dt>
+              <dt>Mcap</dt>
               <dd>
                 <UsdAmount weth={hover?.close} compact />
               </dd>
@@ -445,12 +426,6 @@ export function MarketChart({
           <div ref={chartRef} className="market-chart-canvas" />
         </div>
       </section>
-      <MarketDepositsChart
-        token={token}
-        trades={trades}
-        loading={loading}
-        error={Boolean(error)}
-      />
       <MarketActivity
         key={token.address}
         token={token}

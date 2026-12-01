@@ -22,6 +22,7 @@ import { fetchCreatorMarkets } from "../markets/api";
 import { socialApi, socialApiConfigured } from "../social/api";
 import { useSocialAuth } from "../social/useSocialAuth";
 import { calculateHoldingsChange24h } from "../social/portfolioChange";
+import { graduationPercent } from "../lib/graduationStats";
 
 export type ProfileTab = "profile" | "activity" | "launches";
 
@@ -78,7 +79,7 @@ function CreatorMarketList({
               <small>
                 {token.graduated
                   ? "Graduated"
-                  : `${Math.round(token.progress ?? 0)}% sold`}
+                  : `${Math.round(graduationPercent(token) ?? 0)}% raised`}
               </small>
             </span>
             <span className="profile-row-chevron" aria-hidden="true">

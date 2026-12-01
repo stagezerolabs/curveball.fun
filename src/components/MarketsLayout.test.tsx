@@ -16,7 +16,8 @@ const tokens: Token[] = [1, 2, 3, 4].map((number) => ({
   progress: number * 10,
   price: 0.01,
   marketCap: 1000,
-  curveLiquidityWeth: 2,
+  curveLiquidityWeth: number * 0.4,
+  graduationTargetWeth: "4",
 }));
 
 function renderMarketList(element: ReactElement, primaryName?: string) {
@@ -79,7 +80,7 @@ test("market cards show creator, changes, volume, liquidity and cap", () => {
   expect(html).toContain("+10.0%");
   expect(html).toContain("-3.2%");
   expect(html).toContain("On the curve");
-  expect(html).toContain("10.0% sold");
+  expect(html).toContain("10.0% raised");
   expect(html).toContain(
     'class="market-card-progress-track" value="10" max="100"',
   );
