@@ -56,6 +56,15 @@ function HolderRow({
       <td className="market-holder-rank">{rank}</td>
       <td className="market-holder-address">
         <TraderName address={holder.address} navigate={navigate} />
+        {holder.address.toLowerCase() === token.creator.toLowerCase() && (
+          <span
+            className="market-holder-dev"
+            title="Token creator"
+            aria-label="Token creator"
+          >
+            dev
+          </span>
+        )}
       </td>
       <td className="market-holder-quantity">
         {formatQuantity(holder.balance)} <small>{token.symbol}</small>

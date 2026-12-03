@@ -3818,6 +3818,19 @@ select:focus-visible {
   outline: 2px solid var(--lime);
   outline-offset: 3px;
 }
+.market-holder-dev {
+  background: var(--raise);
+  border: 1px solid var(--lime);
+  border-radius: 4px;
+  color: var(--ink);
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  margin-left: 8px;
+  padding: 0 5px;
+  vertical-align: middle;
+}
 .market-holder-quantity small {
   color: var(--muted);
   font-size: 11px;
