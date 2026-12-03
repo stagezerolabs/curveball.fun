@@ -369,6 +369,10 @@ export function TradePanel({
           />
           <span className="amount-unit">{payingWith}</span>
         </div>
+        {side === "buy" &&
+          quoteSymbol === "WETH" &&
+          Number.isFinite(input) &&
+          input > 0 && <UsdHint weth={input} />}
       </div>
 
       {side === "buy" && (
