@@ -2,14 +2,17 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MarketTape } from "./MarketTape";
 
-test("CURVE tape shows outstanding curve sales rather than gross buys", () => {
+test("CURVE tape shows market cap, volume and burns without historical sales", () => {
   const html = renderToStaticMarkup(
     <MarketTape
-      curveStats={{ volume24h: "$570", netSold: "194.4M", burnedTotal: "0" }}
+      curveStats={{ volume24h: "$570", marketCap: "$33.5K", burnedTotal: "40M" }}
     />,
   );
-  expect(html).toContain("Net sold");
-  expect(html).toContain("194.4M");
-  expect(html).toContain("current");
+  expect(html).toContain("$570");
+  expect(html).toContain("Market cap");
+  expect(html).toContain("$33.5K");
+  expect(html).toContain("40M");
+  expect(html).not.toContain("Net sold");
+  expect(html).not.toContain("current");
   expect(html).not.toContain("Bought");
 });

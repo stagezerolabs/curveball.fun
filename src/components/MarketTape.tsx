@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export type CurveTapeDisplay = {
   volume24h: string;
-  netSold: string;
+  marketCap: string;
   burnedTotal: string;
 };
 
@@ -19,9 +19,8 @@ function CurveStats({ stats }: { stats?: CurveTapeDisplay }) {
         <span>24h</span>
       </span>
       <span className="market-snapshot market-snapshot-curve">
-        <span>$CURVE Net sold</span>
-        <strong>{stats?.netSold ?? "—"}</strong>
-        <span>current</span>
+        <span>$CURVE Market cap</span>
+        <strong>{stats?.marketCap ?? "—"}</strong>
       </span>
       <span className="market-snapshot market-snapshot-curve">
         <span>$CURVE Burned</span>

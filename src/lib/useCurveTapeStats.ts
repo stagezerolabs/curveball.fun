@@ -11,7 +11,7 @@ import { launchpadAddress } from "./web3";
 import type { CurveTapeDisplay } from "../components/MarketTape";
 import { formatCompactUsd, useEthUsdRate } from "../components/UsdAmount";
 import { activeChainId } from "./web3";
-import { fetchMarketTapeStats, type MarketTapeStats } from "../markets/api";
+import { fetchMarket, fetchMarketTapeStats, type MarketTapeStats } from "../markets/api";
 import { socialApiBaseUrl } from "../social/api";
 
 const mainnetCurveToken = getAddress(mainnetCurveActivation.curveToken);
@@ -28,15 +28,19 @@ function formatTokenAmount(wei: string) {
 function displayStats(
   stats: MarketTapeStats,
   usdPerEth: number | null,
+  marketCap: number | null | undefined,
 ): CurveTapeDisplay {
   return {
+    marketCap:
+      usdPerEth == null || marketCap == null
+        ? "—"
+        : formatCompactUsd(marketCap * usdPerEth),
     volume24h:
       usdPerEth === null
         ? "—"
         : formatCompactUsd(
             Number(formatEther(BigInt(stats.volume24hWei))) * usdPerEth,
           ),
-    netSold: formatTokenAmount(stats.netSoldWei),
     burnedTotal: formatTokenAmount(stats.burnedTotalWei),
   };
 }
@@ -74,5 +78,15 @@ export function useCurveTapeStats() {
     refetchInterval: 60_000,
     retry: 1,
   });
-  return query.data ? displayStats(query.data, usdPerEth) : undefined;
+  const marketQuery = useQuery({
+    queryKey: ["curve-tape-market", activeChainId, token],
+    queryFn: ({ signal }) => fetchMarket(token ?? zeroAddress, signal),
+    enabled: Boolean(token && token !== zeroAddress && socialApiBaseUrl),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+  return query.data
+    ? displayStats(query.data, usdPerEth, marketQuery.data?.marketCap)
+    : undefined;
 }
