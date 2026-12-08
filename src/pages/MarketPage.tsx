@@ -16,6 +16,7 @@ import {
 import { activeChainId } from "../lib/web3";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import type { MarketPriceChange } from "../lib/marketChart";
+import { useGraduatedPoolPrice } from "../lib/useGraduatedPoolPrice";
 import { useMarketPreviewStats } from "../lib/useMarketPreviewStats";
 import type { MarketPreviewStatsClient } from "../lib/marketPreviewStats";
 import { socialApiBaseUrl } from "../social/api";
@@ -111,6 +112,7 @@ export function MarketPage({
           discordUrl: resolvedToken.discordUrl || metadataDetails.discordUrl,
         }
       : resolvedToken;
+  const poolPrice = useGraduatedPoolPrice(resolvedToken);
   const fetchedAt = tokenFetchedAt[key];
   const statsTokens = useMemo(
     () => (resolvedToken ? [resolvedToken] : []),
@@ -255,6 +257,7 @@ export function MarketPage({
         token={displayedToken ?? resolvedToken}
         marketCapChange={marketCapChange}
         activityStats={activityStats[key]}
+        poolPrice={poolPrice}
       />
 
       <div className="market-workspace">

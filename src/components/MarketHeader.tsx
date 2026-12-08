@@ -71,10 +71,12 @@ export function MarketHeader({
   token,
   marketCapChange,
   activityStats,
+  poolPrice,
 }: {
   token: Token;
   marketCapChange?: MarketPriceChange | null;
   activityStats?: MarketPreviewStats;
+  poolPrice?: number | null;
 }) {
   const quoteSymbol = token.quoteSymbol ?? "WETH";
   const { quoteRaised, quoteTarget } = graduationStats(token);
@@ -173,59 +175,66 @@ export function MarketHeader({
               </span>
             </dd>
           </div>
-          <div className="market-stat-progress">
-            <dt>Total deposits</dt>
-            <dd>
-              <UsdAmount
-                weth={token.graduated ? quoteTarget : quoteRaised}
-                compact
-              />
-            </dd>
-            <dd className="market-stat-progress-track">
-              <progress
-                className="visually-hidden"
-                aria-label="WETH raised toward graduation"
-                value={Math.round(raisedPercent * 100) / 100}
-                max={100}
-              />
-              <span className="market-bonding-track" aria-hidden="true">
-                <motion.span
-                  className="market-bonding-fill"
-                  style={{ width: `${raisedPercent}%` }}
-                  initial={false}
-                  animate={
-                    pulseBondingProgress
-                      ? {
-                          opacity: [1, pulseDim, 1, 1, 1],
-                          filter: [
-                            "brightness(1)",
-                            "brightness(0.9)",
-                            "brightness(1.18)",
-                            "brightness(1)",
-                            "brightness(1)",
-                          ],
-                        }
-                      : { opacity: 1, filter: "brightness(1)" }
-                  }
-                  transition={
-                    pulseBondingProgress
-                      ? {
-                          duration: pulseDuration,
-                          times: [0, 0.07, 0.16, 0.28, 1],
-                          ease: "easeOut",
-                          repeat: Infinity,
-                        }
-                      : { duration: 0 }
-                  }
+          {status.kind === "graduated" ? (
+            <div className="market-stat-price">
+              <dt>Token price</dt>
+              <dd>
+                <UsdAmount weth={poolPrice} />
+              </dd>
+              <dd className="market-stat-note">On Icarus</dd>
+            </div>
+          ) : (
+            <div className="market-stat-progress">
+              <dt>Total deposits</dt>
+              <dd>
+                <UsdAmount weth={quoteRaised} compact />
+              </dd>
+              <dd className="market-stat-progress-track">
+                <progress
+                  className="visually-hidden"
+                  aria-label="WETH raised toward graduation"
+                  value={Math.round(raisedPercent * 100) / 100}
+                  max={100}
                 />
-              </span>
-            </dd>
-            <dd className="market-stat-note">
-              {status.kind === "live" && quoteTarget !== null
-                ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} ${quoteSymbol} to graduation`
-                : status.label}
-            </dd>
-          </div>
+                <span className="market-bonding-track" aria-hidden="true">
+                  <motion.span
+                    className="market-bonding-fill"
+                    style={{ width: `${raisedPercent}%` }}
+                    initial={false}
+                    animate={
+                      pulseBondingProgress
+                        ? {
+                            opacity: [1, pulseDim, 1, 1, 1],
+                            filter: [
+                              "brightness(1)",
+                              "brightness(0.9)",
+                              "brightness(1.18)",
+                              "brightness(1)",
+                              "brightness(1)",
+                            ],
+                          }
+                        : { opacity: 1, filter: "brightness(1)" }
+                    }
+                    transition={
+                      pulseBondingProgress
+                        ? {
+                            duration: pulseDuration,
+                            times: [0, 0.07, 0.16, 0.28, 1],
+                            ease: "easeOut",
+                            repeat: Infinity,
+                          }
+                        : { duration: 0 }
+                    }
+                  />
+                </span>
+              </dd>
+              <dd className="market-stat-note">
+                {status.kind === "live" && quoteTarget !== null
+                  ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} ${quoteSymbol} to graduation`
+                  : status.label}
+              </dd>
+            </div>
+          )}
         </dl>
       </div>
       <dl className="market-detail-activity" aria-label="Market activity">

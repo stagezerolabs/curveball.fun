@@ -25,13 +25,27 @@ test("headline progress is total deposits toward the WETH target", () => {
   expect(html).not.toContain("53.9%");
 });
 
-test("a graduated market shows a full bar and its status", () => {
+test("a graduated market keeps market cap and replaces deposits with Icarus price", () => {
   const html = renderToStaticMarkup(
     <MarketHeader
-      token={{ ...token, graduated: true, lifecycle: "graduated" }}
+      token={{ ...token, graduated: true, lifecycle: "graduated", price: 999 }}
+      poolPrice={0}
     />,
   );
-  expect(html).toContain("Total deposits");
-  expect(html).toContain('value="100"');
-  expect(html).toContain("Graduated");
+  expect(html).toContain("Market cap");
+  expect(html).toContain("Token price");
+  expect(html).toContain("$0.00");
+  expect(html).toContain("On Icarus");
+  expect(html).not.toContain("Total deposits");
+  expect(html).not.toContain("<progress");
+});
+
+test("a graduated market without a pool price does not show the old curve price", () => {
+  const html = renderToStaticMarkup(
+    <MarketHeader token={{ ...token, graduated: true, lifecycle: "graduated", price: 999 }} />,
+  );
+  expect(html).toContain("Token price");
+  expect(html).toContain("—");
+  expect(html).not.toContain("999");
+  expect(html).not.toContain("Total deposits");
 });
