@@ -9650,6 +9650,7 @@ img.profile-hero-avatar {
 
 /* Token facts at the end of the market detail page. */
 .market-about {
+  overflow-wrap: anywhere;
   background: var(--panel);
   border-radius: 14px;
   min-width: 0;
