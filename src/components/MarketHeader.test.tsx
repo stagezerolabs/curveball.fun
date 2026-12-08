@@ -35,7 +35,7 @@ test("a graduated market keeps market cap and replaces deposits with Icarus pric
   expect(html).toContain("Market cap");
   expect(html).toContain("Token price");
   expect(html).toContain("$0.00");
-  expect(html).toContain("On Icarus");
+  expect(html).not.toContain("On Icarus");
   expect(html).not.toContain("Total deposits");
   expect(html).not.toContain("<progress");
 });

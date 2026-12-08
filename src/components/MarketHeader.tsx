@@ -181,7 +181,6 @@ export function MarketHeader({
               <dd>
                 <UsdAmount weth={poolPrice} />
               </dd>
-              <dd className="market-stat-note">On Icarus</dd>
             </div>
           ) : (
             <div className="market-stat-progress">
