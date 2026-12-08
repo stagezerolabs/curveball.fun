@@ -1,8 +1,8 @@
 import Fastify from "fastify";
 import { pool } from "../platform/db.mjs";
 import { config } from "../platform/config.mjs";
-import { ACTIVE_WALLET_HEADER } from "./auth/privyAuth.mjs";
-import { viewerFor } from "./auth/auth.mjs";
+import { ACTIVE_WALLET_HEADER } from "./auth/walletAuth.mjs";
+import { viewerFor, handleWalletAuth } from "./auth/auth.mjs";
 import { corsHeaders, openEventStream, send } from "./transport/http.mjs";
 import { captureBackendException } from "../platform/instrument.mjs";
 import { createOutboxHub } from "./events/outboxHub.mjs";
@@ -48,6 +48,7 @@ export function registerSocialRoutes(app, { subscribe } = {}) {
         return;
       }
 
+      if (await handleWalletAuth(request, response, url)) return;
       const viewer = await viewerFor(request);
       if (await handleRns(request, response, url, viewer)) return;
       if (await handleSocial(request, response, url, viewer)) return;

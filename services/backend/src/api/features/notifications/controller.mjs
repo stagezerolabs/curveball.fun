@@ -1,18 +1,18 @@
-import { requirePrivyWallet } from "../../auth/auth.mjs";
+import { requireWallet } from "../../auth/auth.mjs";
 import { readJson, send } from "../../transport/http.mjs";
 import { limitSocialWrite } from "../../transport/rateLimit.mjs";
 import { notifications } from "./service.mjs";
 
 export async function handleNotifications(request, response, url) {
   if (request.method === "GET" && url.pathname === "/v1/notifications") {
-    const address = await requirePrivyWallet(request, false);
+    const address = await requireWallet(request, false);
     return send(request, response, 200, await notifications.list(address, url));
   }
   if (
     request.method === "GET" &&
     url.pathname === "/v1/notification-preferences"
   ) {
-    const address = await requirePrivyWallet(request, false);
+    const address = await requireWallet(request, false);
     return send(
       request,
       response,
@@ -24,7 +24,7 @@ export async function handleNotifications(request, response, url) {
     request.method === "PATCH" &&
     url.pathname === "/v1/notification-preferences"
   ) {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,
@@ -34,7 +34,7 @@ export async function handleNotifications(request, response, url) {
     );
   }
   if (request.method === "PATCH" && url.pathname === "/v1/notifications/read") {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,

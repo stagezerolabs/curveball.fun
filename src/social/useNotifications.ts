@@ -1,3 +1,5 @@
+import { useWalletAuth } from "../lib/useWalletAuth";
+import { useAccount } from "wagmi";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Address } from "viem";
@@ -6,10 +8,11 @@ import type { NotificationPreferences } from "./types";
 
 /** The viewer's inbox. The SSE stream nudges it, and the interval is only a backstop. */
 export function useNotifications(address: Address | undefined, enabled = true) {
+  const { authenticated } = useWalletAuth();
   return useQuery({
     queryKey: ["social", "notifications", address?.toLowerCase()],
     queryFn: () => socialApi.notifications(),
-    enabled: enabled && socialApiConfigured && Boolean(address),
+    enabled: enabled && socialApiConfigured && Boolean(address) && authenticated,
     staleTime: 20_000,
     refetchInterval: 60_000,
     retry: 1,
@@ -17,10 +20,12 @@ export function useNotifications(address: Address | undefined, enabled = true) {
 }
 
 export function useNotificationPreferences(enabled = true) {
+  const { authenticated } = useWalletAuth();
+  const { address } = useAccount();
   return useQuery({
-    queryKey: ["social", "notification-preferences"],
+    queryKey: ["social", "notification-preferences", address?.toLowerCase()],
     queryFn: () => socialApi.notificationPreferences(),
-    enabled: enabled && socialApiConfigured,
+    enabled: enabled && socialApiConfigured && authenticated,
     staleTime: 5 * 60_000,
     retry: 1,
   });
@@ -31,7 +36,7 @@ export async function saveNotificationPreferences(
   preferences: NotificationPreferences,
 ) {
   const saved = await socialApi.updateNotificationPreferences(preferences);
-  queryClient.setQueryData(["social", "notification-preferences"], saved);
+  await queryClient.invalidateQueries({ queryKey: ["social", "notification-preferences"] });
   return saved;
 }
 

@@ -5,7 +5,7 @@ import {
 } from "./socialAuthPolicy";
 
 describe("social authentication policy", () => {
-  test("does not reopen login after Privy authenticated while the wallet address hydrates", () => {
+  test("does not reopen login after the wallet authenticated while the wallet address hydrates", () => {
     expect(
       selectSocialAuthAction({
         ready: true,

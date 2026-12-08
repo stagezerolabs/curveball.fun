@@ -264,11 +264,7 @@ export function prepareProductionEnv({
         ["VITE_ICARUS_SWAP_ADAPTER_CODE_HASH", swapRecord?.codeHash],
         ["VITE_SOCIAL_API_URL", "https://social-api.curveball.fun"],
         ["VITE_ADMIN_ADDRESS", adminAddress],
-        [
-          "VITE_PRIVY_APP_ID",
-          requireValue(frontend, "VITE_PRIVY_APP_ID", source.frontend),
-        ],
-        ["VITE_PRIVY_CLIENT_ID", frontend.VITE_PRIVY_CLIENT_ID],
+        ["VITE_WALLETCONNECT_PROJECT_ID", frontend.VITE_WALLETCONNECT_PROJECT_ID],
       ],
     ],
     [
@@ -289,11 +285,6 @@ export function prepareProductionEnv({
         ["SOCIAL_ALLOWED_ORIGINS", "https://curveball.fun"],
         ["SOCIAL_PUBLIC_ORIGIN", "https://social-api.curveball.fun"],
         ["SOCIAL_TRUST_PROXY_CLIENT_IP", isMainnet ? "1" : undefined],
-        ["PRIVY_APP_ID", requireValue(social, "PRIVY_APP_ID", source.social)],
-        [
-          "PRIVY_APP_SECRET",
-          requireValue(social, "PRIVY_APP_SECRET", source.social),
-        ],
         ["SOCIAL_CONFIRMATIONS", social.SOCIAL_CONFIRMATIONS || "2"],
         ["SOCIAL_POLL_INTERVAL_MS", social.SOCIAL_POLL_INTERVAL_MS || "3000"],
         ["SOCIAL_LOG_RANGE", social.SOCIAL_LOG_RANGE || "2000"],

@@ -1,10 +1,10 @@
 import { createRoot } from "react-dom/client";
-import { PrivyProvider } from "@privy-io/react-auth";
+import { WagmiProvider } from "wagmi";
+import "@rainbow-me/rainbowkit/styles.css";
+import { WalletProvider } from "./lib/WalletProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./app/App";
 import { ErrorBoundary } from "./app/ErrorBoundary";
-import { privyConfig } from "./lib/privyConfig";
-import { PrivyWagmiProvider } from "./lib/PrivyWagmiProvider";
 import { ProfileClaimSync } from "./social/ProfileClaimSync";
 import { ActionToast } from "./components/ActionToast";
 import {
@@ -49,24 +49,14 @@ const queryClient = new QueryClient({
     },
   },
 });
-const privyAppId = String(import.meta.env.VITE_PRIVY_APP_ID || "").trim();
-const privyClientId = String(import.meta.env.VITE_PRIVY_CLIENT_ID || "").trim();
-if (!privyAppId) throw new Error("VITE_PRIVY_APP_ID is required.");
-
 createRoot(document.getElementById("root")!).render(
-  <PrivyProvider
-    appId={privyAppId}
-    clientId={privyClientId || undefined}
-    config={privyConfig}
-  >
+  <WagmiProvider config={wagmiConfig}>
     <QueryClientProvider client={queryClient}>
-      <PrivyWagmiProvider config={wagmiConfig}>
+      <WalletProvider>
         <ProfileClaimSync />
-        <ErrorBoundary>
-          <App />
-        </ErrorBoundary>
+        <ErrorBoundary><App /></ErrorBoundary>
         <ActionToast />
-      </PrivyWagmiProvider>
+      </WalletProvider>
     </QueryClientProvider>
-  </PrivyProvider>,
+  </WagmiProvider>,
 );

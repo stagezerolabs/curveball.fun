@@ -142,7 +142,6 @@ export default defineConfig(({ mode }) => {
         "react-dom",
         "wagmi",
         "@wagmi/core",
-        "@privy-io/react-auth",
         "@tanstack/react-query",
       ],
     },

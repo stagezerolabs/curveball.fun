@@ -1,6 +1,6 @@
 import { InlineArrow } from "../components/ArrowIcon";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, usePublicClient } from "wagmi";
 import type { Address } from "viem";
@@ -188,14 +188,10 @@ export function ProfilePage({
   initialTab?: ProfileTab;
 }) {
   const { address } = useAccount();
-  const { ready: privyReady, authenticated, login } = usePrivy();
+  const { ready: walletReady, authenticated, login } = useWalletAuth();
 
-  // On a refresh the Privy session restores asynchronously and wagmi's address
-  // arrives only after the wallet sync finishes. Gate on both before showing
-  // the sign-in screen, otherwise /dashboard flashes a login page at every load
-  // and offers "Create account or sign in" while a session is already live.
   const view = selectProfileAuthView({
-    ready: privyReady,
+    ready: walletReady,
     authenticated,
     hasAddress: Boolean(address),
   });
@@ -231,10 +227,10 @@ export function ProfilePage({
           <button
             className="primary-button"
             type="button"
-            disabled={!privyReady}
+            disabled={!walletReady}
             onClick={login}
           >
-            Create account or sign in
+            Connect wallet
           </button>
         </section>
       </main>

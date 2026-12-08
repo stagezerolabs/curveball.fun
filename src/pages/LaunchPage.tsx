@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import { ArrowIcon, InlineArrow } from "../components/ArrowIcon";
 import { LaunchPreview } from "../components/LaunchPreview";
 import { UsdAmount } from "../components/UsdAmount";
@@ -153,7 +153,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const [metadataRetry, setMetadataRetry] = useState(0);
   const [imageError, setImageError] = useState("");
   const { address } = useAccount();
-  const { ready: privyReady, login } = usePrivy();
+  const { ready: walletReady, login } = useWalletAuth();
   const launchpadRead = {
     address: launchpadAddress ?? undefined,
     abi: curveLaunchpadAbi,
@@ -949,7 +949,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                 type={address ? "submit" : "button"}
                 onClick={!address ? login : undefined}
                 disabled={
-                  !privyReady ||
+                  !walletReady ||
                   isPending ||
                   (Boolean(address) && (!canCreate || !formReady))
                 }
@@ -957,7 +957,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                 {isPending
                   ? "Launching…"
                   : !address
-                    ? "Sign in to launch"
+                    ? "Connect wallet to launch"
                     : artworkStatus === "uploading"
                       ? "Uploading artwork…"
                       : artworkStatus === "publishing"

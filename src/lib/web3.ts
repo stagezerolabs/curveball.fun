@@ -1,4 +1,12 @@
 import { createConfig, http } from "wagmi";
+import { connectorsForWallets } from "@rainbow-me/rainbowkit";
+import {
+  injectedWallet,
+  rainbowWallet,
+  metaMaskWallet,
+  coinbaseWallet,
+  walletConnectWallet,
+} from "@rainbow-me/rainbowkit/wallets";
 import {
   defineChain,
   getAddress,
@@ -71,11 +79,30 @@ export const activeChain = defineChain({
 const transports = {
   [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
 };
+const projectId = String(env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
+const connectors = connectorsForWallets(
+  [
+    {
+      groupName: "Connect a wallet",
+      wallets: projectId
+        ? [
+            rainbowWallet,
+            metaMaskWallet,
+            coinbaseWallet,
+            walletConnectWallet,
+            injectedWallet,
+          ]
+        : [injectedWallet],
+    },
+  ],
+  { appName: "Curveball", projectId },
+);
 export const wagmiConfig = createConfig({
+  connectors,
   chains: [activeChain],
   transports,
   ssr: true,
-  multiInjectedProviderDiscovery: false,
+  multiInjectedProviderDiscovery: true,
 });
 
 const configuredLaunchpad = env.VITE_LAUNCHPAD_ADDRESS.trim();

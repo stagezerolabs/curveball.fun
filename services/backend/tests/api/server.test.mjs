@@ -4,7 +4,7 @@ import { configureTestEnvironment } from "../helpers/environment.mjs";
 configureTestEnvironment();
 const { createSocialServer } = await import("../../src/api/server.mjs");
 const { ACTIVE_WALLET_HEADER } =
-  await import("../../src/api/auth/privyAuth.mjs");
+  await import("../../src/api/auth/walletAuth.mjs");
 
 describe("HTTP dispatch", () => {
   let server;
@@ -63,3 +63,62 @@ describe("HTTP dispatch", () => {
     );
   });
 });
+
+// Exercise the actual HTTP routes and production signature verifier with a local test key.
+test("wallet sign-in verifies ownership over HTTP and revokes the bearer session", async () => {
+  const { privateKeyToAccount } = await import("viem/accounts");
+  const { createSiweMessage } = await import("viem/siwe");
+  const { config } = await import("../../src/platform/config.mjs");
+  const wallet = privateKeyToAccount(`0x${"33".repeat(32)}`);
+  const origin = [...config.allowedOrigins][0];
+  const app = createSocialServer();
+  const url = await app.listen({ port: 0, host: "127.0.0.1" });
+  try {
+    const headers = { Origin: origin, "Content-Type": "application/json" };
+    const denied = await fetch(`${url}/v1/auth/nonce`, { method: "POST" });
+    expect(denied.status).toBe(403);
+    const challenge = await fetch(`${url}/v1/auth/nonce`, {
+      method: "POST",
+      headers,
+    });
+    expect(challenge.status).toBe(200);
+    const { nonce } = await challenge.json();
+    const message = createSiweMessage({
+      address: wallet.address,
+      chainId: config.chainId,
+      domain: new URL(origin).host,
+      uri: origin,
+      nonce,
+      version: "1",
+    });
+    const signature = await wallet.signMessage({ message });
+    const verified = await fetch(`${url}/v1/auth/verify`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message, signature }),
+    });
+    expect(verified.status).toBe(200);
+    const session = await verified.json();
+    const authorized = {
+      ...headers,
+      Authorization: `Bearer ${session.token}`,
+      [ACTIVE_WALLET_HEADER]: wallet.address,
+    };
+    const restored = await fetch(`${url}/v1/auth/session`, {
+      headers: authorized,
+    });
+    expect(restored.status).toBe(200);
+    expect((await restored.json()).address).toBe(wallet.address.toLowerCase());
+    const logout = await fetch(`${url}/v1/auth/logout`, {
+      method: "POST",
+      headers: authorized,
+    });
+    expect(logout.status).toBe(200);
+    const revoked = await fetch(`${url}/v1/auth/session`, {
+      headers: authorized,
+    });
+    expect(revoked.status).toBe(401);
+  } finally {
+    await app.close();
+  }
+}, 20_000);

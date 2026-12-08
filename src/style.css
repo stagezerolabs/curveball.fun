@@ -192,7 +192,7 @@ button {
   background: var(--raise);
   border-color: var(--muted);
 }
-.privy-pill-label {
+.wallet-pill-label {
   align-items: center;
   display: inline-flex;
   gap: 8px;

@@ -14,8 +14,6 @@ process.env.SOCIAL_LAUNCHPAD_ADDRESS ||=
 process.env.SOCIAL_ADMIN_ADDRESS ||=
   "0x5cc42e772f67089b4670eec4dcd904be2f2d511c";
 process.env.SOCIAL_DEPLOYMENT_BLOCK ||= "1";
-process.env.PRIVY_APP_ID ||= "test-privy-app";
-process.env.PRIVY_APP_SECRET ||= "test-privy-secret";
 
 const CHAIN = 990001;
 

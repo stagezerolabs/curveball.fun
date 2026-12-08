@@ -1,6 +1,6 @@
 import { InlineArrow } from "../components/ArrowIcon";
 import { useState } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { AppLink } from "../components/Navigation";
@@ -84,7 +84,7 @@ function hasActor(notification: Notification) {
 
 export function NotificationsPage({ navigate }: { navigate: Navigate }) {
   const { address } = useAccount();
-  const { ready: privyReady, authenticated, login } = usePrivy();
+  const { ready: walletReady, authenticated, login } = useWalletAuth();
   const queryClient = useQueryClient();
   const inbox = useNotifications(address);
   const preferences = useNotificationPreferences(Boolean(address));
@@ -105,7 +105,7 @@ export function NotificationsPage({ navigate }: { navigate: Navigate }) {
   });
 
   const view = selectProfileAuthView({
-    ready: privyReady,
+    ready: walletReady,
     authenticated,
     hasAddress: Boolean(address),
   });
@@ -146,10 +146,10 @@ export function NotificationsPage({ navigate }: { navigate: Navigate }) {
           <button
             className="primary-button"
             type="button"
-            disabled={!privyReady}
+            disabled={!walletReady}
             onClick={login}
           >
-            Create account or sign in
+            Connect wallet
           </button>
         </section>
       </main>

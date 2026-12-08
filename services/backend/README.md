@@ -32,13 +32,13 @@ For local Compose, set `SENTRY_BACKEND_DSN` in the root `.env`; Compose passes i
 
 For the production Docker Compose stack, the one-shot `migrate` service applies ordered Drizzle migrations before the combined backend starts. Put a TLS reverse proxy in front of the backend. The backend receives the artwork upload credential as well as social configuration. The keeper and Postgres remain separate services.
 
-Required variables are `SOCIAL_DATABASE_URL`, `SOCIAL_DIRECT_DATABASE_URL`, `SOCIAL_LAUNCHPAD_ADDRESS` and `SOCIAL_DEPLOYMENT_BLOCK` (the `launchpad` and `deploymentBlock` in `deployments/<chainId>/curveball-oracle-v3.json`), `PRIVY_APP_ID`, and the server-only `PRIVY_APP_SECRET`. The indexer discovers the launchpad-wired quote token, treasury, fee escrow, and LP locker; `SOCIAL_PROTOCOL_ACCOUNTS` can add any deployment-specific system accounts that must stay out of human attribution.
+Required variables are `SOCIAL_DATABASE_URL`, `SOCIAL_DIRECT_DATABASE_URL`, `SOCIAL_LAUNCHPAD_ADDRESS` and `SOCIAL_DEPLOYMENT_BLOCK` (the `launchpad` and `deploymentBlock` in `deployments/<chainId>/curveball-oracle-v3.json`). The indexer discovers the launchpad-wired quote token, treasury, fee escrow, and LP locker; `SOCIAL_PROTOCOL_ACCOUNTS` can add any deployment-specific system accounts that must stay out of human attribution.
 
 When the indexer starts on a launchpad other than the one it last indexed, it retires the previous deployment: chain-derived rows (markets, trades, swaps, transfers, protocol flows) are marked orphaned as a reorg would, derived aggregates and cursors are cleared, and indexing restarts at `SOCIAL_DEPLOYMENT_BLOCK`. Profiles, follows, notes, reactions and copy intents are kept. Set `VITE_SOCIAL_API_URL` in the web app to this service's public origin.
 
 ## Safety boundary
 
-- Wallet writes require a verified Privy access token and an active Ethereum address linked to that Privy user.
+- Wallet writes require a wallet-bound bearer session obtained through `/v1/auth/nonce` and `/v1/auth/verify` using a Sign-In with Ethereum signature. Challenges expire after five minutes and can be used once. Sessions expire after 24 hours or an API restart; `/v1/auth/logout` revokes them. `/v1/auth/session` validates a restored browser session. The signing domain and URI must match an allowed request origin, and the chain must match `SOCIAL_CHAIN_ID`.
 - Origins are allowlisted and state-changing requests require a matching Origin header.
 - Raw log occurrences retain block hashes; the indexer rescans an overlap and marks replaced events orphaned.
 - Icarus pool swaps retain both the contract caller and output recipient; neither is silently promoted to a human trader for PnL or leaderboards.

@@ -77,7 +77,7 @@ bun install
 bun run dev
 ```
 
-Set `VITE_LAUNCHPAD_ADDRESS` and `VITE_DEPLOYMENT_BLOCK` to the deployment you want to inspect. Set `VITE_PRIVY_APP_ID` to the public app ID from the Privy dashboard; `VITE_PRIVY_CLIENT_ID` is optional when using a configured app client. Privy handles account registration, embedded wallet creation, and external wallet connections. Keep `PRIVY_APP_SECRET` server-only in the ignored root `.env`.
+Set `VITE_LAUNCHPAD_ADDRESS` and `VITE_DEPLOYMENT_BLOCK` to the deployment you want to inspect. RainbowKit handles external wallet connections. Set `VITE_WALLETCONNECT_PROJECT_ID` to your Reown project ID to enable mobile wallets and WalletConnect; without it, browser extension wallets remain available. Allow your production and preview origins in the Reown dashboard.
 
 Artwork uploads require a server-only `PINATA_JWT` with Pinata Files write permission. Never prefix it with `VITE_`. Apply an edge rate limit to `/api/artwork` before opening public uploads.
 
@@ -85,7 +85,7 @@ Artwork uploads require a server-only `PINATA_JWT` with Pinata Files write permi
 
 The Bun/Fastify backend in [`services/backend/`](services/backend/README.md) serves the built app, artwork uploads, and social API on one listener. It uses the shared Drizzle data module in [`packages/db/`](packages/db/) and connects to a separate Postgres service. It indexes confirmed launches, curve trades, token transfers, protocol flows, and graduated Icarus-pool swaps; serves market data, public profiles, leaderboards, holder snapshots, and moderation; and stores follows, notifications, reports, and Copy Assist audit records. The backend never holds user trading keys or submits trades.
 
-The web app uses only indexed and stored backend data for social surfaces. Point `VITE_SOCIAL_API_URL` at the service; when it is absent, the UI shows an explicit disconnected state rather than fabricated activity. Authenticated requests carry the current Privy access token and active linked wallet address; the backend verifies both before authorizing a write.
+The web app uses only indexed and stored backend data for social surfaces. Point `VITE_SOCIAL_API_URL` at the service; when it is absent, the UI shows an explicit disconnected state rather than fabricated activity. RainbowKit requests a Sign-In with Ethereum signature to authenticate social features. The backend validates a single-use challenge, origin, chain, and signature before issuing a wallet-bound session token. Sessions last up to 24 hours, are revoked on disconnect, and require signing again after an API restart.
 
 Set `VITE_SOCIAL_API_URL` to the public TLS origin of the backend. Run its schema migration once, then keep the combined backend and separate keeper supervised on the VPS:
 

@@ -90,8 +90,6 @@ export const config = Object.freeze({
       .filter(Boolean),
   ),
   trustProxyClientIp: process.env.SOCIAL_TRUST_PROXY_CLIENT_IP === "1",
-  privyAppId: required("PRIVY_APP_ID"),
-  privyAppSecret: required("PRIVY_APP_SECRET"),
   confirmations: BigInt(positiveInteger("SOCIAL_CONFIRMATIONS", 2)),
   pollIntervalMs: positiveInteger("SOCIAL_POLL_INTERVAL_MS", 3_000),
   logRange: BigInt(positiveInteger("SOCIAL_LOG_RANGE", 2_000)),

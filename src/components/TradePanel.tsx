@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import type { ReactNode } from "react";
 import { formatEther, parseAbi, parseEther } from "viem";
 import { useBalance, useReadContract } from "wagmi";
@@ -88,7 +88,7 @@ export function TradePanel({
     quoting,
     fetchQuote,
   } = useStore();
-  const { ready: privyReady, authenticated, login } = usePrivy();
+  const { ready: walletReady, authenticated, login } = useWalletAuth();
   const marketFactory = launchpadAddress
     ? factoryForToken(token.factory)
     : undefined;
@@ -450,9 +450,7 @@ export function TradePanel({
           </span>
         </button>
       ) : authenticated ? (
-        // Session restored but wagmi is still syncing the wallet: a working
-        // "Sign in" button here would call login() on an active session and
-        // surface the wallet's "already logged in" warning.
+        // Wait until the connected wallet address is available.
         <button
           className={`trade-submit ${side}`}
           type="button"
@@ -465,10 +463,10 @@ export function TradePanel({
         <button
           className={`trade-submit ${side}`}
           type="button"
-          disabled={!privyReady}
+          disabled={!walletReady}
           onClick={login}
         >
-          Sign in to trade
+          Connect wallet to trade
         </button>
       )}
       {graduatedVenue && (

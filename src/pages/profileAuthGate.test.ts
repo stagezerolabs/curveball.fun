@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { selectProfileAuthView } from "./profileAuthGate";
 
-test("loading covers the window before Privy has restored the session", () => {
+test("loading covers the window before the wallet has restored the session", () => {
   expect(
     selectProfileAuthView({
       ready: false,

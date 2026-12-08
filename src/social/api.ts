@@ -1,4 +1,6 @@
-import { getAccessToken } from "@privy-io/react-auth";
+import { getWalletSession, setWalletSession } from "../lib/walletSession";
+import { socialApiBaseUrl, socialApiConfigured } from "./config";
+export { socialApiBaseUrl, socialApiConfigured } from "./config";
 import { getAccount } from "@wagmi/core";
 import { getAddress, type Address } from "viem";
 import { wagmiConfig } from "../lib/web3";
@@ -16,11 +18,6 @@ import type {
   SocialTrade,
   TraderProfile,
 } from "./types";
-const configuredBaseUrl = String(import.meta.env.VITE_SOCIAL_API_URL || "")
-  .trim()
-  .replace(/\/$/, "");
-export const socialApiBaseUrl = configuredBaseUrl;
-export const socialApiConfigured = Boolean(socialApiBaseUrl);
 const ACTIVE_WALLET_HEADER = "X-Curveball-Wallet-Address";
 
 type ApiOptions = Omit<RequestInit, "body"> & {
@@ -30,10 +27,8 @@ type ApiOptions = Omit<RequestInit, "body"> & {
 async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   if (!socialApiConfigured)
     throw new Error("Curveball social is not configured for this deployment.");
-  const [accessToken, account] = await Promise.all([
-    getAccessToken().catch(() => null),
-    Promise.resolve(getAccount(wagmiConfig)),
-  ]);
+  const account = getAccount(wagmiConfig);
+  const accessToken = account.address ? getWalletSession(account.address)?.token : undefined;
   const body =
     options.body &&
     typeof options.body === "object" &&
@@ -59,6 +54,7 @@ async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
     },
   });
   const payload = await response.json().catch(() => ({}));
+  if (response.status === 401 && accessToken && getWalletSession()?.token === accessToken) setWalletSession(null);
   if (!response.ok)
     throw new Error(
       typeof payload.error === "string"

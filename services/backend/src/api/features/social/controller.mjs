@@ -4,7 +4,7 @@ import { addressParam } from "../../transport/params.mjs";
 import { claimProfile } from "./profiles.mjs";
 import { feed } from "./feed.mjs";
 import { profile } from "./profile.mjs";
-import { requirePrivyWallet } from "../../auth/auth.mjs";
+import { requireWallet } from "../../auth/auth.mjs";
 import { readJson, send } from "../../transport/http.mjs";
 import { limitSocialWrite } from "../../transport/rateLimit.mjs";
 import { socialActions } from "./actions.mjs";
@@ -13,7 +13,7 @@ export async function handleSocial(request, response, url, viewer) {
   if (request.method === "GET" && url.pathname === "/v1/me")
     return send(request, response, 200, { address: viewer });
   if (request.method === "POST" && url.pathname === "/v1/me") {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     await claimProfile(pool, config.chainId, address);
     return send(request, response, 200, { address });
   }
@@ -31,7 +31,7 @@ export async function handleSocial(request, response, url, viewer) {
     /^\/v1\/follows\/(0x[a-fA-F0-9]{40})$/,
   );
   if (followMatch && ["POST", "DELETE"].includes(request.method)) {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,
@@ -47,7 +47,7 @@ export async function handleSocial(request, response, url, viewer) {
 
   const blockMatch = url.pathname.match(/^\/v1\/blocks\/(0x[a-fA-F0-9]{40})$/);
   if (blockMatch && ["POST", "DELETE"].includes(request.method)) {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,
@@ -62,7 +62,7 @@ export async function handleSocial(request, response, url, viewer) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/reports") {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,
@@ -73,7 +73,7 @@ export async function handleSocial(request, response, url, viewer) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/trade-notes") {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,
@@ -84,7 +84,7 @@ export async function handleSocial(request, response, url, viewer) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/trade-reactions") {
-    const address = await requirePrivyWallet(request);
+    const address = await requireWallet(request);
     limitSocialWrite(request, address);
     return send(
       request,

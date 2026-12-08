@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useConnectWallet, usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import { useAccount, useSwitchChain } from "wagmi";
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import type { Address } from "viem";
@@ -118,24 +118,16 @@ function WalletNavButton({
   navigate: Navigate;
   dashboardActive?: boolean;
 }) {
-  const { ready, authenticated, login } = usePrivy();
-  const { connectWallet } = useConnectWallet();
+  const { ready, authenticated, login } = useWalletAuth();
   const { chainId } = useAccount();
   const { switchChain } = useSwitchChain();
   const { label: traderLabel } = useTraderName(address);
 
   const wrongNetwork =
     authenticated && Boolean(address && chainId && chainId !== activeChainId);
-  // The Privy session can outlive the injected wallet connection (e.g. the site was
-  // disconnected inside the wallet). In that state login() would relog an already
-  // authenticated user, so offer connectWallet() instead of hiding the pill entirely.
-  const walletLabel = address
-    ? traderLabel
-    : authenticated
-      ? "Connect wallet"
-      : "Sign in";
+  const walletLabel = authenticated && address ? traderLabel : "Connect wallet";
   const label = (
-    <span className="privy-pill-label">
+    <span className="wallet-pill-label">
       <svg
         className="wallet-icon"
         viewBox="0 0 20 20"
@@ -156,7 +148,7 @@ function WalletNavButton({
         type="button"
         disabled={!ready}
         onClick={login}
-        aria-label="Sign in to Curveball"
+        aria-label="Connect wallet to Curveball"
       >
         {label}
       </button>
@@ -191,7 +183,7 @@ function WalletNavButton({
         className="wallet-button"
         type="button"
         disabled={!ready}
-        onClick={connectWallet}
+        onClick={login}
         aria-label="Connect a wallet to Curveball"
       >
         {label}

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { useLogout } from "@privy-io/react-auth";
+
 import type { Address } from "viem";
-import { useBalance, useReadContract } from "wagmi";
+import { useBalance, useReadContract, useDisconnect } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import { activeChainId, launchpadAddress } from "../lib/web3";
 import { AccountBalances } from "./AccountBalances";
@@ -57,7 +57,7 @@ export function AccountPopover({
     chainId: activeChainId,
     query: { enabled: Boolean(quote.data && open), refetchInterval: 15_000 },
   });
-  const { logout } = useLogout();
+  const { disconnect } = useDisconnect();
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -98,9 +98,9 @@ export function AccountPopover({
               <button
                 className="account-popover-logout"
                 type="button"
-                onClick={() => void logout()}
+                onClick={() => disconnect()}
               >
-                Log out
+                Disconnect
               </button>
             </nav>
           </Popover.Popup>

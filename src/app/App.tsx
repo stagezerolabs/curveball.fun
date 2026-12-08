@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import { useAccount } from "wagmi";
 import { Header, LandingFooter, LandingHeader } from "../components/Navigation";
 import { MarketTape } from "../components/MarketTape";
@@ -103,9 +103,9 @@ export function App() {
   const { navigate, route } = useRouter();
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const { address } = useAccount();
-  const { authenticated, ready: privyReady } = usePrivy();
+  const { authenticated, ready: walletReady } = useWalletAuth();
   const isAdmin = isAdminAddress(address);
-  const adminAccessReady = privyReady && (!authenticated || Boolean(address));
+  const adminAccessReady = walletReady && (!authenticated || Boolean(address));
   useSocialStream();
 
   useEffect(() => applyTheme(theme), [theme]);
