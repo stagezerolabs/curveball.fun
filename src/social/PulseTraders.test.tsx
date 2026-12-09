@@ -100,12 +100,6 @@ const noQualifiers: LeaderboardSnapshot = {
   progress: [{ requirementsMet: 2, requirementsTotal: 5, walletCount: 2 }],
 };
 
-function watchingSection(html: string) {
-  const start = html.indexOf('aria-label="Watching"');
-  expect(start).toBeGreaterThan(-1);
-  return html.slice(start, html.indexOf("</ul>", start));
-}
-
 test("ranked rows show the rank and only the return percent", () => {
   const html = render(leaderboard);
   expect(html).toContain('aria-label="Rank 1"');
@@ -116,28 +110,14 @@ test("ranked rows show the rank and only the return percent", () => {
   expect(html).not.toMatch(/>[^<]*\breturn\b[^<]*</i);
 });
 
-test("no_qualifiers renders the checklist from rules", () => {
+test("an unqualified leaderboard shows only the empty state", () => {
   const html = render(noQualifiers);
   expect(html).toContain("No traders qualify yet");
-  expect(html).toContain("7 trades of 0.005+ WETH");
-  expect(html).toContain("3 markets");
-  expect(html).toContain("5 active days");
-  expect(html).toContain("0.05 WETH peak capital");
-  expect(html).toContain("First trade 14+ days ago");
-});
-
-test("watching rows show Not ranked and no percent", () => {
-  const section = watchingSection(render(noQualifiers));
-  expect(section).toContain("Not ranked");
-  expect(section).toContain("6 trades, 2 markets");
-  expect(section).toContain("Meets 2 of 5");
-  expect(section).not.toContain("%");
-  expect(section).not.toContain("WETH");
-});
-
-test("watching renders no rank numbers", () => {
-  const html = render(noQualifiers);
-  expect(html).not.toContain('aria-label="Rank');
+  expect(html).not.toContain("Requirements to be ranked");
+  expect(html).not.toContain("To be ranked, a trader needs");
+  expect(html).not.toContain("Watching");
+  expect(html).not.toContain("Not ranked");
+  expect(html).not.toContain("0x2222");
   expect(html).not.toContain("<ol");
 });
 

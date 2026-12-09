@@ -125,55 +125,15 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
     ? (totals.buys24h / totals.trades24h) * 100
     : 0;
   return (
-    <main className="page-main wrap stats-dashboard">
-      <header className="stats-header">
-        <div>
-          <h1>Every launch. Every trade.</h1>
-          <p>
-            Follow the activity behind Curveball, from the first curve to the
-            pool.
-          </p>
-        </div>
-        <div className="stats-refresh-group">
-          <span
-            className={`stats-sync ${stale || query.isError ? "is-stale" : ""}`}
-          >
-            <i />
-            {query.isFetching
-              ? "Updating…"
-              : query.isError
-                ? "Update failed"
-                : stale
-                  ? "Indexer delayed"
-                  : data
-                    ? "Auto-updates · 30s"
-                    : "Connecting…"}
-          </span>
-          <button
-            type="button"
-            className="market-refresh"
-            disabled={query.isFetching || !socialApiBaseUrl}
-            onClick={() => void query.refetch()}
-            aria-label="Refresh stats"
-            title="Refresh stats"
-          >
-            <svg
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
-            >
-              <path d="M16.8 8A7 7 0 1 0 17 11M17 3.5V8h-4.5" />
-            </svg>
-          </button>
-        </div>
-      </header>
+    <main
+      className="page-main wrap stats-dashboard"
+      aria-label="Platform stats"
+    >
       {(!socialApiBaseUrl || query.isError) && (
         <p role="alert" className="notice">
           {data
             ? "Could not refresh. Showing the last successful snapshot."
-            : "Platform stats are temporarily unavailable. Try refreshing."}
+            : "Platform stats are temporarily unavailable."}
         </p>
       )}
       {stale && (
@@ -182,53 +142,90 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           activity.
         </p>
       )}
-      <dl
-        className="stats-kpis"
-        aria-busy={query.isPending && Boolean(socialApiBaseUrl)}
-      >
-        <div className="stats-kpi-featured">
-          <dt>Cumulative volume</dt>
-          <dd>
-            <Amount value={totals?.volumeWei} />
-          </dd>
-          <small>
-            {totals
-              ? `${eth(totals.volumeWei).toLocaleString("en", { maximumFractionDigits: 4 })} ETH · all time`
-              : "Curve + pool trading"}
-          </small>
+      <section className="stats-overview" aria-label="Platform overview">
+        <dl
+          className="stats-kpis"
+          aria-busy={query.isPending && Boolean(socialApiBaseUrl)}
+        >
+          <div className="stats-kpi-featured">
+            <dt>Cumulative volume</dt>
+            <dd>
+              <Amount value={totals?.volumeWei} />
+            </dd>
+            <small>
+              {totals
+                ? `${eth(totals.volumeWei).toLocaleString("en", { maximumFractionDigits: 4 })} ETH · all time`
+                : "Curve + pool trading"}
+            </small>
+          </div>
+          <div>
+            <dt>Volume · 24h</dt>
+            <dd>
+              <Amount value={totals?.volume24hWei} />
+            </dd>
+            <small
+              className={delta !== null && delta < 0 ? "stats-negative" : ""}
+            >
+              {delta === null
+                ? "No prior 24h volume to compare"
+                : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous 24h`}
+            </small>
+          </div>
+          <div>
+            <dt>Tokens launched</dt>
+            <dd>{count(totals?.tokens)}</dd>
+            <small>
+              {totals
+                ? `+${totals.launches24h} in the last 24h`
+                : "All platform launches"}
+            </small>
+          </div>
+          <div>
+            <dt>Creator earnings</dt>
+            <dd>
+              <Amount value={totals?.creatorFeesWei} />
+            </dd>
+            <small>All time · includes unclaimed fees</small>
+          </div>
+        </dl>
+        <div className="stats-health-grid">
+          <section className="stats-panel">
+            <div className="stats-panel-head">
+              <h3>From curve to pool</h3>
+              <strong>{totals ? `${graduationRate.toFixed(1)}%` : "—"}</strong>
+            </div>
+            <div
+              className="stats-meter"
+              role="progressbar"
+              aria-label="Graduated share of launches"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={totals ? graduationRate : undefined}
+            >
+              <span style={{ width: `${graduationRate}%` }} />
+            </div>
+            <p>
+              {count(totals?.graduated)} graduated ·{" "}
+              {totals ? count(totals.tokens - totals.graduated) : "—"} not
+              graduated
+            </p>
+          </section>
+          <section className="stats-panel">
+            <div className="stats-panel-head">
+              <h3>Buy / sell activity</h3>
+              <span>24h</span>
+            </div>
+            <div className="stats-meter stats-buy-sell">
+              <span style={{ width: `${buyShare}%` }} />
+            </div>
+            <p>
+              {count(totals?.buys24h)} buys{" "}
+              <span className="stats-inline-separator">/</span>{" "}
+              {count(totals?.sells24h)} sells · trade events
+            </p>
+          </section>
         </div>
-        <div>
-          <dt>Volume · 24h</dt>
-          <dd>
-            <Amount value={totals?.volume24hWei} />
-          </dd>
-          <small
-            className={delta !== null && delta < 0 ? "stats-negative" : ""}
-          >
-            {delta === null
-              ? "No prior 24h volume to compare"
-              : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous 24h`}
-          </small>
-        </div>
-        <div>
-          <dt>Tokens launched</dt>
-          <dd>{count(totals?.tokens)}</dd>
-          <small>
-            {totals
-              ? `+${totals.launches24h} in the last 24h`
-              : "All platform launches"}
-          </small>
-        </div>
-        <div>
-          <dt>Trading activity</dt>
-          <dd>{count(totals?.trades24h)}</dd>
-          <small>
-            {totals
-              ? `${count(totals.activeTokens24h)} active tokens · 24h`
-              : "Trade events · 24h"}
-          </small>
-        </div>
-      </dl>
+      </section>
       <section className="stats-trends" aria-label="Platform trajectory">
         <div className="stats-section-heading">
           <div>
@@ -354,56 +351,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           </details>
         )}
       </section>
-      <div className="stats-health-grid">
-        <section className="stats-panel">
-          <div className="stats-panel-head">
-            <h3>From curve to pool</h3>
-            <strong>{totals ? `${graduationRate.toFixed(1)}%` : "—"}</strong>
-          </div>
-          <div
-            className="stats-meter"
-            role="progressbar"
-            aria-label="Graduated share of launches"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={totals ? graduationRate : undefined}
-          >
-            <span style={{ width: `${graduationRate}%` }} />
-          </div>
-          <p>
-            {count(totals?.graduated)} graduated ·{" "}
-            {totals ? count(totals.tokens - totals.graduated) : "—"} not
-            graduated
-          </p>
-        </section>
-        <section className="stats-panel">
-          <div className="stats-panel-head">
-            <h3>Buy / sell activity</h3>
-            <span>24h</span>
-          </div>
-          <div className="stats-meter stats-buy-sell">
-            <span style={{ width: `${buyShare}%` }} />
-          </div>
-          <p>
-            {count(totals?.buys24h)} buys{" "}
-            <span className="stats-inline-separator">/</span>{" "}
-            {count(totals?.sells24h)} sells · trade events
-          </p>
-        </section>
-        <section className="stats-panel stats-earnings">
-          <div className="stats-panel-head">
-            <h3>Creator earnings</h3>
-            <span>All time</span>
-          </div>
-          <strong>
-            <Amount value={totals?.creatorFeesWei} />
-          </strong>
-          <p>
-            Fees credited to {count(totals?.creators)} launch creators,
-            including unclaimed fees.
-          </p>
-        </section>
-      </div>
       <div className="stats-rankings">
         {[
           {
@@ -420,7 +367,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           <section key={group.title}>
             <div className="stats-section-heading">
               <h2>{group.title}</h2>
-              <InlineArrow direction="right" />
             </div>
             <ol className="stats-ranking-list">
               {group.list.map((t, i) => (
@@ -438,7 +384,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
                     <small>
                       {group.recent
                         ? date(t.createdAt)
-                        : `${totals && BigInt(totals.volumeWei) > 0n ? Number((BigInt(t.volumeWei) * 1000n) / BigInt(totals.volumeWei)) / 10 : 0}% of platform volume`}
+                        : `${totals && BigInt(totals.volumeWei) > 0n ? Number((BigInt(t.volumeWei) * 1000n) / BigInt(totals.volumeWei)) / 10 : 0}%`}
                     </small>
                   </div>
                 </li>
@@ -459,51 +405,30 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
       <footer className="stats-source">
         <div>
           <p>
-            Volume counts each indexed curve trade and pool swap once, in WETH.
-            Only tokens from this launchpad are included; orphaned events are
-            excluded. USD values use the current ETH price, including historical
-            charts. Trade counts represent events, not unique transactions or
-            people.
+            Volume is the total value of buys and sells across tokens launched
+            on Curveball. Dollar values use the current ETH price, including for
+            past trades.
           </p>
           <p>
-            24h metrics use a rolling window. Charts use UTC days; today is
-            partial. Pool activity reflects indexed pools.
+            24h means the last 24 hours. Daily charts use UTC, and today’s
+            totals are still updating.
           </p>
-          {launchpadAddress && (
-            <a
-              href={`${activeExplorerUrl}/address/${launchpadAddress}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-link"
-            >
-              View launchpad <InlineArrow />
-            </a>
+          {rate === null && (
+            <p>
+              Dollar prices are unavailable right now. Amounts are shown in ETH.
+            </p>
           )}
         </div>
-        <div>
-          {data && (
-            <>
-              <p>
-                Snapshot{" "}
-                <time dateTime={data.asOf}>
-                  {new Date(data.asOf).toLocaleString()}
-                </time>
-              </p>
-              <p>
-                Indexer checked{" "}
-                {data.indexedAt ? (
-                  <time dateTime={data.indexedAt}>
-                    {new Date(data.indexedAt).toLocaleString()}
-                  </time>
-                ) : (
-                  "not yet available"
-                )}
-              </p>
-            </>
-          )}
-          <p>Refreshes every 30 seconds.</p>
-          {rate === null && <p>USD price is unavailable. Charts show ETH.</p>}
-        </div>
+        {launchpadAddress && (
+          <a
+            href={`${activeExplorerUrl}/address/${launchpadAddress}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-link"
+          >
+            View launchpad <InlineArrow />
+          </a>
+        )}
       </footer>
     </main>
   );

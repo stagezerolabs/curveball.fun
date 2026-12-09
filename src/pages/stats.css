@@ -1,53 +1,10 @@
 .stats-dashboard {
+  padding-top: 28px;
   padding-bottom: 80px;
-}
-.stats-header {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 64px 0 38px;
-}
-.stats-header h1 {
-  font:
-    400 clamp(2.8rem, 5.4vw, 5.4rem)/1.04 "Instrument Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.045em;
-  margin: 0;
-}
-.stats-header > div > p:last-child {
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
-  margin: 16px 0 0;
-}
-.stats-refresh-group {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding-bottom: 4px;
-  flex-shrink: 0;
-}
-.stats-sync {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.stats-sync i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--lime);
-}
-.stats-sync.is-stale i {
-  background: #d59e4c;
 }
 .stats-kpis {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-block: 1px solid var(--line);
   margin: 0;
 }
@@ -207,9 +164,19 @@
 }
 .stats-health-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: 24px 0 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+.stats-health-grid > .stats-panel {
+  border: 0;
+  border-radius: 0;
+  padding: 22px 24px 24px;
+}
+.stats-health-grid > .stats-panel:first-child {
+  padding-left: 0;
+}
+.stats-health-grid > .stats-panel + .stats-panel {
+  border-left: 1px solid var(--line);
 }
 .stats-panel-head > strong {
   font-size: 20px;
@@ -234,18 +201,11 @@
   padding: 0 6px;
   color: var(--line);
 }
-.stats-earnings > strong {
-  display: block;
-  font:
-    400 32px/1 "Instrument Serif",
-    Georgia,
-    serif;
-  margin-top: 14px;
-}
 .stats-rankings {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 48px;
+  margin-top: 48px;
   margin-bottom: 54px;
 }
 .stats-ranking-list {
@@ -361,9 +321,10 @@
   border-top: 1px solid var(--line);
   margin-top: 48px;
   padding-top: 25px;
-  display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 60px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.8;
@@ -371,18 +332,13 @@
 .stats-source p {
   margin: 0 0 10px;
 }
-.stats-source > div:last-child {
-  text-align: right;
+.stats-source > div {
+  max-width: 80ch;
 }
-.stats-source time {
-  display: block;
+.stats-source > .text-link {
+  flex-shrink: 0;
 }
 @media (max-width: 1000px) {
-  .stats-header {
-    align-items: start;
-    flex-direction: column;
-    padding-top: 42px;
-  }
   .stats-kpis > div {
     padding: 22px 16px;
   }
@@ -418,9 +374,6 @@
   .stats-rankings {
     grid-template-columns: 1fr;
   }
-  .stats-header h1 {
-    font-size: clamp(2.5rem, 9vw, 3.6rem);
-  }
   .stats-section-heading {
     flex-wrap: wrap;
     gap: 14px;
@@ -428,29 +381,27 @@
   .stats-trends {
     margin-top: 32px;
   }
-  .stats-health-grid {
-    gap: 12px;
-    margin-bottom: 36px;
+  .stats-health-grid > .stats-panel {
+    padding: 20px 0;
+  }
+  .stats-health-grid > .stats-panel + .stats-panel {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
   .stats-trend-chart {
     height: 230px;
   }
   .stats-rankings {
     gap: 28px;
+    margin-top: 36px;
     margin-bottom: 36px;
   }
   .stats-token-name strong {
     max-width: 160px;
   }
   .stats-source {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     gap: 14px;
-  }
-  .stats-source > div:last-child {
-    text-align: left;
-  }
-  .stats-source time {
-    display: inline;
   }
 }
 @media (prefers-reduced-motion: reduce) {

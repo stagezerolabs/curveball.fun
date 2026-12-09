@@ -18,7 +18,11 @@ The local runtime is `compose.yaml`: `postgres`, one `api` container serving the
 
 ## Default App Delivery
 
-For requested changes to the running app, rebuild the local Docker environment and publish the tested commit to the `curveball.fun` VPS unless the user asks for local-only work. Follow [`.codex/DEPLOYMENT.md`](.codex/DEPLOYMENT.md) for the exact local, GitHub, VPS, verification, and rollback flow. This routine path is for app and backend code changes; contract releases, database migrations, and keeper changes need their specific runbooks.
+Default to local preview and iteration. Run the relevant checks, rebuild the local Docker environment, and give the user the actual local URL for the changed page. Keep subsequent changes local while the user reviews and iterates.
+
+Do not push to GitHub, transfer source to the VPS, build images on the VPS, or restart production until the user explicitly authorizes releasing the reviewed changes. A request to implement or adjust the app, passing checks, or authorization for an earlier release does not authorize a new release. Do not ask about deployment after every iteration; wait for the user to say the changes are ready to push or deploy.
+
+Once release is authorized, follow [`.codex/DEPLOYMENT.md`](.codex/DEPLOYMENT.md) for the exact GitHub, VPS, verification, and rollback flow. This routine path is for app and backend code changes; contract releases, database migrations, and keeper changes need their specific runbooks.
 
 ## Coding Style & Naming Conventions
 

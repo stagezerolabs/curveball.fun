@@ -1,14 +1,19 @@
 # Curveball app delivery
 
-This is the default flow for changes to the running app. Complete local verification, push the focused commit to `main`, then deploy the same revision to the VPS at `curveball.fun`. If the user asks for local-only work, stop after the local preview. Contract releases, database migrations, keeper behavior or secrets, and first-time server setup use `deploy/README.md` and their specific runbooks instead of the routine API-only restart below.
+Changes to this production app start with local verification and a local preview. Keep iterating locally until the user explicitly authorizes releasing the reviewed changes. Do not push to GitHub or make VPS changes during local iteration, including source transfers, remote image builds, or container restarts. Do not ask about deployment after every edit; wait for the user's release instruction.
+
+After release is authorized, push the focused commit to `main`, then deploy the same revision to the VPS at `curveball.fun` using the steps below. An earlier release does not authorize deploying subsequent edits. Contract releases, database migrations, keeper behavior or secrets, and first-time server setup use `deploy/README.md` and their specific runbooks instead of the routine API-only restart below.
 
 ## Local Docker preview
 
 1. Keep unrelated working-tree edits untouched. Run the checks relevant to the changed code (for UI: `bun run typecheck` and `bun run build`; for backend: `bun run --cwd services/backend test`; for new calculations: targeted Bun tests). Run `git diff --check`.
 2. Use the Makefile to rebuild the local stack after source changes. When the ignored root `.env` targets RISE mainnet (`VITE_CHAIN_ID=4153` and `SOCIAL_CHAIN_ID=4153`), run `make docker-mainnet-rebuild`. It rebuilds `postgres api`, runs the migration job, and leaves the local keeper stopped. Otherwise use `make docker-rebuild` for the configured local network. Do not use `make docker-fresh-testnet` for a normal change; it deletes the local database volume.
-3. Check `http://127.0.0.1:5173` for the app and `http://127.0.0.1:8787/health` for the API. Check the affected route or endpoint too. Use `make docker-mainnet-status` and `make docker-mainnet-logs` for local mainnet diagnostics.
+3. Check the app at its actual mapped frontend port and `http://127.0.0.1:8787/health` for the API. The default frontend port is `5173`; the current local mainnet stack uses `5174`. Confirm the mapping with Docker rather than opening another project's app. Check the affected route or endpoint too. Use `make docker-mainnet-status` and `make docker-mainnet-logs` for local mainnet diagnostics.
+4. Give the user a clickable local preview URL and a short account of the changes and checks. Stop before the release steps below unless the user has explicitly authorized release. Further feedback continues the local iteration loop.
 
 ## Commit and transfer
+
+Run this section and the following VPS steps only after the user's explicit release instruction for the reviewed changes. A request to change the app or passing local checks is not release authorization.
 
 The current VPS checkout is `/opt/curveball-mainnet` and is not a Git checkout. The SSH identity is `~/.ssh/fast_shippors_key`; connect as `root@curveball.fun` with `IdentitiesOnly=yes` and `BatchMode=yes`. The server's ignored `deploy/production.env` holds the active `CURVEBALL_RELEASE`, and `RELEASE_REVISION` records the running commit. Production uses `compose.production.yaml` followed by `deploy/compose.mainnet.yaml`.
 
