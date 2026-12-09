@@ -131,27 +131,64 @@
   color: var(--paper);
 }
 .stablecoin-trade-review {
-  width: min(480px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+}
+.stablecoin-trade-review h2 {
+  padding-right: 28px;
+}
+.trade-review-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.trade-review-close:hover {
+  color: var(--ink);
+}
+.trade-payment-modal-actions .trade-review-refresh {
+  padding-left: 0;
+  padding-right: 0;
+  margin-right: auto;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.trade-review-refresh:hover {
+  color: var(--ink);
+}
+.trade-review-venue {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
 }
 .trade-review-steps {
   list-style: none;
   padding: 0;
-  margin: 22px 0;
+  margin: 20px 0 16px;
   display: grid;
   gap: 16px;
 }
 .trade-review-steps li {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
   gap: 12px;
 }
 .trade-review-number {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
@@ -168,6 +205,7 @@
 }
 .trade-review-amounts {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   margin: 6px 0;
@@ -181,12 +219,11 @@
   line-height: 1.5;
 }
 .trade-review-totals {
-  background: var(--surface);
-  padding: 12px;
-  border-radius: 10px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 0;
   display: grid;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .trade-review-totals > div {
   display: flex;
