@@ -21,7 +21,12 @@ import { sdkForMarket } from "../lib/marketFactories";
 import {
   parsePaymentAmount,
   stablecoinSdkForMarket,
+  stablecoinStepsForMarket,
 } from "../lib/stablecoinTrading";
+import {
+  readStablecoinStepFlow,
+  saveStablecoinStepFlow,
+} from "../lib/stablecoinStepStorage";
 import {
   readPendingStablecoinBuy,
   savePendingStablecoinBuy,
@@ -349,6 +354,7 @@ export const useStore = create(
       tradeMessage: "",
       tradeProgress: null,
       pendingStablecoinBuy: readPendingStablecoinBuy(),
+      stablecoinStepFlow: readStablecoinStepFlow(),
       amount: "0",
       side: "buy",
       isPending: false,
@@ -740,7 +746,12 @@ export const useStore = create(
       },
 
       buyWithStablecoin: async (token, quote) => {
-        if (get().isPending || get().pendingStablecoinBuy) return;
+        if (
+          get().isPending ||
+          get().pendingStablecoinBuy ||
+          get().stablecoinStepFlow
+        )
+          return;
         get().startAction();
         try {
           const sdk = stablecoinSdkForMarket(token.factory);
@@ -776,6 +787,7 @@ export const useStore = create(
             }),
             pendingStablecoinBuy: null,
           }));
+          return { ...result, quote };
         } catch (error) {
           if (error instanceof RevertedStablecoinBuyError) {
             savePendingStablecoinBuy(null);
@@ -785,6 +797,84 @@ export const useStore = create(
         } finally {
           get().endAction();
         }
+      },
+
+      buyWithStablecoinSteps: async (token, quote) => {
+        if (get().isPending || get().pendingStablecoinBuy) return false;
+        const existing = get().stablecoinStepFlow;
+        if (
+          existing &&
+          existing.quote.token.toLowerCase() !== token.address.toLowerCase()
+        ) {
+          get().setActionError(
+            "Finish the purchase already in progress before starting another.",
+          );
+          return false;
+        }
+        get().startAction();
+        try {
+          const sdk = stablecoinStepsForMarket(token.factory);
+          if (tradeVenueForMarket(token) !== "curve" && !existing?.pendingHash)
+            throw Error("This curve is no longer open for buys.");
+          if (quote.token.toLowerCase() !== token.address.toLowerCase())
+            throw Error("Select the original market to continue.");
+          const flow = existing ?? {
+            quote,
+            stage: "approve-stable",
+            pendingHash: null,
+          };
+          const result = await sdk.run(
+            flow,
+            (next) => {
+              saveStablecoinStepFlow(next);
+              set({ stablecoinStepFlow: next });
+            },
+            (phase) => set({ tradeProgress: { side: "buy", phase } }),
+          );
+          saveStablecoinStepFlow(null);
+          quoteRequestId += 1;
+          set((state) => ({
+            ...confirmedTradeStateUpdate(state, "buy", token, {
+              quotedOutput: result.trade.tokenAmount,
+              marketState: null,
+            }),
+            stablecoinStepFlow: null,
+          }));
+          return result;
+        } catch (error) {
+          get().handleActionError(error);
+          return false;
+        } finally {
+          get().endAction();
+        }
+      },
+
+      refreshStablecoinSteps: async (token) => {
+        const flow = get().stablecoinStepFlow;
+        if (
+          !flow ||
+          get().isPending ||
+          flow.quote.token.toLowerCase() !== token.address.toLowerCase()
+        )
+          return;
+        get().startAction();
+        try {
+          const updated = await stablecoinStepsForMarket(token.factory).refresh(
+            flow,
+          );
+          saveStablecoinStepFlow(updated);
+          set({ stablecoinStepFlow: updated });
+        } catch (error) {
+          get().handleActionError(error);
+        } finally {
+          get().endAction();
+        }
+      },
+
+      cancelStablecoinSteps: () => {
+        if (get().isPending || get().stablecoinStepFlow?.pendingHash) return;
+        saveStablecoinStepFlow(null);
+        set({ stablecoinStepFlow: null, actionError: "", amount: "0" });
       },
 
       checkStablecoinBuy: async (token) => {
