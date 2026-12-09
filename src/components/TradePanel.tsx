@@ -29,7 +29,8 @@ import { useStablecoinQuote } from "../lib/useStablecoinQuote";
 import { useQueryClient } from "@tanstack/react-query";
 import "./tradePayment.css";
 import { routeHref } from "../app/routeTree";
-import { Dialog } from "@base-ui/react/dialog";
+import { StablecoinTradeReview } from "./StablecoinTradeReview";
+import type { StablecoinBuyQuote } from "../sdk/stablecoinBuy";
 import {
   PaymentCurrencySelect,
   type PaymentCurrency,
@@ -100,9 +101,20 @@ export function TradePanel({
     buyWithStablecoin,
     checkStablecoinBuy,
     pendingStablecoinBuy,
+    stablecoinStepFlow,
+    buyWithStablecoinSteps,
+    refreshStablecoinSteps,
+    cancelStablecoinSteps,
+    actionError,
+    tradeMessage,
+    setActionError,
   } = useStore();
   const [payment, setPayment] = useState<PaymentCurrency>("weth");
-  const [walletHelpOpen, setWalletHelpOpen] = useState(false);
+  const [tradeReviewOpen, setTradeReviewOpen] = useState(false);
+  const [reviewQuote, setReviewQuote] = useState<StablecoinBuyQuote | null>(
+    null,
+  );
+  const [reviewComplete, setReviewComplete] = useState(false);
   const queryClient = useQueryClient();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
   const marketFactory = launchpadAddress
@@ -323,20 +335,48 @@ export function TradePanel({
     setAmount(formatUnits(portion, paymentDecimals));
   }
 
+  function openReview(quote: StablecoinBuyQuote) {
+    setReviewQuote(quote);
+    setReviewComplete(false);
+    setActionError("");
+    setTradeReviewOpen(true);
+  }
   async function submitTrade() {
     if (stablecoinSelected) {
-      if (stable.walletStatus === "unsupported") {
-        setWalletHelpOpen(true);
-        return;
-      }
-      if (!stable.quote) return;
-      await buyWithStablecoin(token, stable.quote);
-      void queryClient.invalidateQueries({
-        queryKey: ["stablecoin-buy-quote"],
-      });
-      void queryClient.invalidateQueries({ queryKey: ["readContract"] });
-      void queryClient.invalidateQueries({ queryKey: ["balance"] });
+      const quote = stablecoinStepFlow?.quote ?? stable.quote;
+      if (quote) openReview(quote);
     } else await trade(side, token);
+  }
+  async function confirmReview() {
+    const quote = stablecoinStepFlow?.quote ?? reviewQuote;
+    if (!quote) return;
+    if (pendingStablecoinBuy) {
+      await checkStablecoinBuy(token);
+      if (
+        !useStore.getState().pendingStablecoinBuy &&
+        !useStore.getState().actionError
+      )
+        setReviewComplete(true);
+    } else {
+      const completed =
+        stablecoinStepFlow || !stable.atomicSupported
+          ? await buyWithStablecoinSteps(token, quote)
+          : await buyWithStablecoin(token, quote);
+      if (completed) {
+        setReviewQuote(completed.quote);
+        setReviewComplete(true);
+      }
+    }
+    void queryClient.invalidateQueries({ queryKey: ["readContract"] });
+    void queryClient.invalidateQueries({ queryKey: ["balance"] });
+    void queryClient.invalidateQueries({ queryKey: ["stablecoin-buy-quote"] });
+  }
+  async function refreshReview() {
+    if (stablecoinStepFlow) await refreshStablecoinSteps(token);
+    else {
+      const result = await stable.refresh();
+      if (result.data) setReviewQuote(result.data);
+    }
   }
 
   return (
@@ -378,6 +418,34 @@ export function TradePanel({
             )}
           </div>
         )}
+
+      {stablecoinStepFlow && (
+        <div className="stablecoin-pending" role="status">
+          <p>
+            {"receivedWeth" in stablecoinStepFlow
+              ? "Your USDC.e swap is complete. Continue the purchase with the WETH received."
+              : "A USDC.e purchase is in progress."}
+          </p>
+          {stablecoinStepFlow.quote.token.toLowerCase() ===
+          token.address.toLowerCase() ? (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => openReview(stablecoinStepFlow.quote)}
+            >
+              Continue purchase
+            </button>
+          ) : (
+            <a
+              href={routeHref("market", {
+                address: stablecoinStepFlow.quote.token,
+              })}
+            >
+              View purchase in progress
+            </a>
+          )}
+        </div>
+      )}
 
       {pendingStablecoinBuy && (
         <div className="stablecoin-pending" role="status">
@@ -625,11 +693,11 @@ export function TradePanel({
             buyFunding?.canFund === false ||
             (stablecoinSelected &&
               (!stablecoinAvailable ||
-                (stable.walletStatus !== "unsupported" &&
-                  (!stable.quote ||
-                    assetBalance === undefined ||
-                    stable.amountIn > assetBalance)) ||
-                Boolean(pendingStablecoinBuy))) ||
+                !stable.quote ||
+                assetBalance === undefined ||
+                stable.amountIn > assetBalance ||
+                Boolean(pendingStablecoinBuy) ||
+                Boolean(stablecoinStepFlow))) ||
             (side === "buy" ? !canBuyNow : !canSellNow)
           }
           onClick={submitTrade}
@@ -668,32 +736,26 @@ export function TradePanel({
           Connect wallet to trade
         </button>
       )}
-      <Dialog.Root open={walletHelpOpen} onOpenChange={setWalletHelpOpen}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="trade-payment-backdrop" />
-          <Dialog.Popup className="trade-payment-modal">
-            <Dialog.Title>Use another payment method</Dialog.Title>
-            <Dialog.Description>
-              This wallet can’t complete a USDC.e purchase. You can buy with
-              WETH instead.
-            </Dialog.Description>
-            <div className="trade-payment-modal-actions">
-              <Dialog.Close className="trade-payment-modal-cancel">
-                Cancel
-              </Dialog.Close>
-              <Dialog.Close
-                className="trade-payment-modal-primary"
-                onClick={() => {
-                  setAmount("0");
-                  setPayment("weth");
-                }}
-              >
-                Use WETH
-              </Dialog.Close>
-            </div>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <StablecoinTradeReview
+        open={tradeReviewOpen}
+        onOpenChange={setTradeReviewOpen}
+        quote={stablecoinStepFlow?.quote ?? reviewQuote}
+        flow={stablecoinStepFlow}
+        symbol={token.symbol}
+        atomic={stable.atomicSupported}
+        pending={isPending}
+        phase={tradeProgress?.phase ?? null}
+        error={actionError}
+        complete={reviewComplete}
+        message={tradeMessage}
+        batchPending={Boolean(pendingStablecoinBuy)}
+        onConfirm={confirmReview}
+        onRefresh={refreshReview}
+        onCancel={() => {
+          cancelStablecoinSteps();
+          setTradeReviewOpen(false);
+        }}
+      />
       {graduatedVenue && (
         <div className="trade-powered-by">
           <span>Powered by</span>

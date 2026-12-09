@@ -3,6 +3,7 @@ import { createStablecoinBuySdk } from "../sdk/stablecoinBuy";
 import { riseUsdcRoute } from "../sdk/stablecoinRoutes";
 import { activeChainId, curveballSdk, wagmiConfig } from "./web3";
 import { factoryForToken } from "./marketFactories";
+import { createStablecoinStepSdk } from "../sdk/stablecoinSteps";
 
 export const stablecoinBuySdk =
   curveballSdk && activeChainId === riseUsdcRoute.chainId
@@ -18,6 +19,21 @@ export function stablecoinSdkForMarket(factory?: Address | null) {
   if (!stablecoinBuySdk)
     throw new Error("Stablecoin buys are available on RISE mainnet curves.");
   return stablecoinBuySdk;
+}
+
+const stablecoinStepSdk =
+  stablecoinBuySdk && curveballSdk
+    ? createStablecoinStepSdk(
+        wagmiConfig,
+        curveballSdk.deployment,
+        stablecoinBuySdk,
+      )
+    : null;
+export function stablecoinStepsForMarket(factory?: Address | null) {
+  factoryForToken(factory);
+  if (!stablecoinStepSdk)
+    throw new Error("Stablecoin buys are unavailable on this network.");
+  return stablecoinStepSdk;
 }
 
 /** Reject excess precision instead of silently rounding a user's payment. */

@@ -64,7 +64,6 @@ export function useStablecoinQuote({
       enabled &&
       Boolean(address) &&
       chainId === activeChainId &&
-      atomicSupported &&
       amountIn > 0n &&
       debouncedAmount === amount,
     retry: false,
@@ -74,7 +73,6 @@ export function useStablecoinQuote({
   const currentQuote =
     enabled &&
     chainId === activeChainId &&
-    atomicSupported &&
     !quote.isFetching &&
     !quote.isError &&
     !amountError &&
@@ -99,5 +97,6 @@ export function useStablecoinQuote({
     walletStatus,
     loading: quote.isFetching || (amountIn > 0n && debouncedAmount !== amount),
     error: amountError || (quote.error ? readableError(quote.error) : ""),
+    refresh: quote.refetch,
   };
 }
