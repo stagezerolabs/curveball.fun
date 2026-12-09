@@ -70,7 +70,7 @@ export function resolveRoute(pathname: string) {
   return { id: fallback.id, params: {}, title: fallback.title };
 }
 
-const marketTapeRoutes = new Set(["landing", "markets", "social"]);
+const marketTapeRoutes = new Set(["landing", "markets", "social", "stats"]);
 
 /** The market tape is a discovery banner, shown only on browsing pages. */
 export function showsMarketTape(routeId: string) {

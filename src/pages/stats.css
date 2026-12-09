@@ -5,16 +5,13 @@
 .stats-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-block: 1px solid var(--line);
   margin: 0;
 }
 .stats-kpis > div {
   padding: 26px 24px;
-  border-left: 1px solid var(--line);
   min-width: 0;
 }
 .stats-kpis > div:first-child {
-  border: 0;
   padding-left: 0;
 }
 .stats-kpis dt {
@@ -165,7 +162,6 @@
 .stats-health-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--line);
 }
 .stats-health-grid > .stats-panel {
   border: 0;
@@ -174,9 +170,6 @@
 }
 .stats-health-grid > .stats-panel:first-child {
   padding-left: 0;
-}
-.stats-health-grid > .stats-panel + .stats-panel {
-  border-left: 1px solid var(--line);
 }
 .stats-panel-head > strong {
   font-size: 20px;
@@ -363,11 +356,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .stats-kpis > div:nth-child(3) {
-    border-left: 0;
     padding-left: 0;
-  }
-  .stats-kpis > div:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
   }
   .stats-chart-grid,
   .stats-health-grid,
@@ -383,10 +372,6 @@
   }
   .stats-health-grid > .stats-panel {
     padding: 20px 0;
-  }
-  .stats-health-grid > .stats-panel + .stats-panel {
-    border-left: 0;
-    border-top: 1px solid var(--line);
   }
   .stats-trend-chart {
     height: 230px;
