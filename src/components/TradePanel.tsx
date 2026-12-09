@@ -96,6 +96,7 @@ export function TradePanel({
     tradeProgress,
     quotePreview,
     quoteContext,
+    quoteError,
     quoting,
     fetchQuote,
     buyWithStablecoin,
@@ -284,6 +285,8 @@ export function TradePanel({
     : graduatedVenue && !poolQuoteReady
       ? null
       : quotePreview;
+  const quoteFailed =
+    !stablecoinSelected && quoteError === tradeQuoteKey(token, side, amount);
   const received =
     visibleQuote !== null ? Number(formatEther(visibleQuote)) : null;
   const atLeast = stablecoinSelected
@@ -670,6 +673,23 @@ export function TradePanel({
           />
         )}
       </div>
+
+      {quoteFailed && (
+        <div className="trade-quote-error" role="alert">
+          <p>Could not get a quote. Check your connection or try a different amount.</p>
+          <button
+            type="button"
+            disabled={isPending || quoting}
+            onClick={() => {
+              void queryClient.invalidateQueries({ queryKey: ["readContract"] });
+              void queryClient.invalidateQueries({ queryKey: ["balance"] });
+              void fetchQuote(token);
+            }}
+          >
+            Retry quote
+          </button>
+        </div>
+      )}
 
       {address ? (
         <button

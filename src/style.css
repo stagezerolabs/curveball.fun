@@ -4019,6 +4019,29 @@ select:focus-visible {
   z-index: 2;
 }
 /* Trade panel */
+.trade-quote-error {
+  background: var(--surface);
+  border-radius: 10px;
+  color: var(--orange-ink);
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding: 12px;
+}
+.trade-quote-error p {
+  font-size: 13px;
+  margin: 0;
+}
+.trade-quote-error button {
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  justify-self: start;
+  min-height: 44px;
+  padding: 8px 12px;
+}
 .side-toggle {
   background: var(--raise);
   border-radius: 12px;

@@ -317,6 +317,7 @@ export function sideChangeUpdate(state, side) {
     amount: state.side === side ? state.amount : "0",
     quotePreview: null,
     quoteContext: null,
+    quoteError: null,
     quoting: false,
   };
 }
@@ -332,6 +333,7 @@ export function confirmedTradeStateUpdate(state, side, token, result) {
     tradeMessage: `${side === "buy" ? "Bought" : "Sold"} ${received}`,
     quotePreview: null,
     quoteContext: null,
+    quoteError: null,
   };
 }
 
@@ -360,13 +362,20 @@ export const useStore = create(
       isPending: false,
       quotePreview: null,
       quoteContext: null,
+      quoteError: null,
       quoting: false,
       lastCreatedToken: null,
       launchProgress: null,
 
       setAmount: (amount) => {
         quoteRequestId += 1;
-        set({ amount, quotePreview: null, quoteContext: null, quoting: false });
+        set({
+          amount,
+          quotePreview: null,
+          quoteContext: null,
+          quoteError: null,
+          quoting: false,
+        });
       },
       setSide: (side) => {
         quoteRequestId += 1;
@@ -560,6 +569,8 @@ export const useStore = create(
 
       fetchQuote: async (token) => {
         const { amount, side } = get();
+        const key = token ? tradeQuoteKey(token, side, amount) : null;
+        if (get().quoting && get().quoteContext === key) return;
         const requestId = ++quoteRequestId;
         const value = Number(amount);
         const venue = token ? tradeVenueForMarket(token) : null;
@@ -570,10 +581,20 @@ export const useStore = create(
           value <= 0 ||
           venue === "pool-pending"
         ) {
-          set({ quotePreview: null, quoteContext: null, quoting: false });
+          set({
+            quotePreview: null,
+            quoteContext: null,
+            quoteError: null,
+            quoting: false,
+          });
           return;
         }
-        set({ quotePreview: null, quoteContext: null, quoting: true });
+        set({
+          quotePreview: null,
+          quoteContext: key,
+          quoteError: null,
+          quoting: true,
+        });
         try {
           const input = parseEther(amount);
           const sdk = sdkForMarket(token.factory);
@@ -584,12 +605,17 @@ export const useStore = create(
           if (requestId !== quoteRequestId) return;
           set({
             quotePreview: out,
-            quoteContext: tradeQuoteKey(token, side, amount),
+            quoteContext: key,
             quoting: false,
           });
         } catch {
           if (requestId === quoteRequestId)
-            set({ quotePreview: null, quoteContext: null, quoting: false });
+            set({
+              quotePreview: null,
+              quoteContext: null,
+              quoteError: key,
+              quoting: false,
+            });
         }
       },
 
