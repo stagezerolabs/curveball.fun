@@ -30,6 +30,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import "./tradePayment.css";
 import { routeHref } from "../app/routeTree";
 import { Dialog } from "@base-ui/react/dialog";
+import {
+  PaymentCurrencySelect,
+  type PaymentCurrency,
+} from "./PaymentCurrencySelect";
 
 const SLIPPAGE_BPS = 300; // useStore sends minOut at 97% of the quote.
 const PRESETS = [25, 50, 100];
@@ -97,7 +101,7 @@ export function TradePanel({
     checkStablecoinBuy,
     pendingStablecoinBuy,
   } = useStore();
-  const [payment, setPayment] = useState("weth");
+  const [payment, setPayment] = useState<PaymentCurrency>("weth");
   const [walletHelpOpen, setWalletHelpOpen] = useState(false);
   const queryClient = useQueryClient();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
@@ -510,28 +514,16 @@ export function TradePanel({
             onChange={(event) => setAmount(event.target.value)}
           />
           {side === "buy" && (stablecoinAvailable || stablecoinSelected) ? (
-            <div
-              className={`amount-unit trade-payment-choice${stablecoinSelected ? " with-icon" : ""}`}
-            >
-              {stablecoinSelected && (
-                <img src="/usdc.svg" alt="" width="20" height="20" />
-              )}
-              <select
-                id="trade-payment"
-                aria-label="Payment currency"
-                value={payment}
-                disabled={isPending}
-                onChange={(event) => {
-                  setAmount("0");
-                  setPayment(event.target.value);
-                }}
-              >
-                <option value="weth">{quoteSymbol} / ETH</option>
-                <option value="usdc" disabled={!stablecoinAvailable}>
-                  USDC.e
-                </option>
-              </select>
-            </div>
+            <PaymentCurrencySelect
+              value={payment}
+              quoteSymbol={quoteSymbol}
+              disabled={isPending}
+              stablecoinAvailable={stablecoinAvailable}
+              onChange={(next) => {
+                setAmount("0");
+                setPayment(next);
+              }}
+            />
           ) : (
             <span className="amount-unit">{payingWith}</span>
           )}
