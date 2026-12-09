@@ -83,25 +83,21 @@ export function useStablecoinQuote({
     quote.data.deadline > BigInt(Math.floor(Date.now() / 1000))
       ? quote.data
       : null;
-  const walletMessage = !address
-    ? "Connect a wallet to get a USDC.e quote."
+  const walletStatus = !address
+    ? "disconnected"
     : chainId !== activeChainId
-      ? "Switch your wallet to RISE mainnet."
+      ? "wrong-network"
       : capabilities.isPending
-        ? "Checking wallet support…"
+        ? "checking"
         : !atomicSupported
-          ? "USDC.e buys require a wallet with atomic batch support. Choose WETH to use this wallet."
-          : capabilities.data?.atomic?.status === "ready"
-            ? "Your wallet will ask to enable atomic batching before this purchase."
-            : "";
+          ? "unsupported"
+          : "supported";
   return {
     quote: currentQuote,
     amountIn,
     atomicSupported,
+    walletStatus,
     loading: quote.isFetching || (amountIn > 0n && debouncedAmount !== amount),
-    error:
-      amountError ||
-      (quote.error ? readableError(quote.error) : "") ||
-      walletMessage,
+    error: amountError || (quote.error ? readableError(quote.error) : ""),
   };
 }
