@@ -97,9 +97,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
   const rate = useEthUsdRate();
   const [range, setRange] = useState(30);
   const [mode, setMode] = useState<"cumulative" | "daily">("cumulative");
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("volume");
-  const [page, setPage] = useState(0);
   const points = useMemo(() => (data ? analyticsTimeline(data) : []), [data]);
   const visiblePoints = useMemo(
     () => (range ? points.slice(-range) : points),
@@ -113,29 +110,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         a.address.localeCompare(b.address),
     )
     .slice(0, 3);
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return (data?.tokens ?? [])
-      .filter((t) =>
-        `${t.name} ${t.symbol} ${t.address}`.toLowerCase().includes(needle),
-      )
-      .sort((a, b) => {
-        if (sort === "newest")
-          return (
-            Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
-            a.address.localeCompare(b.address)
-          );
-        const av = BigInt(sort === "24h" ? a.volume24hWei : a.volumeWei);
-        const bv = BigInt(sort === "24h" ? b.volume24hWei : b.volumeWei);
-        return av === bv
-          ? a.address.localeCompare(b.address)
-          : av > bv
-            ? -1
-            : 1;
-      });
-  }, [data, search, sort]);
-  const lastPage = Math.max(0, Math.ceil(filtered.length / 10) - 1);
-  const currentPage = Math.min(page, lastPage);
   const delta = totals
     ? volumeChange(totals.volume24hWei, totals.previousVolume24hWei)
     : null;
@@ -154,7 +128,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
     <main className="page-main wrap stats-dashboard">
       <header className="stats-header">
         <div>
-          <p className="stats-eyebrow">THE PLATFORM, AT A GLANCE</p>
           <h1>Every launch. Every trade.</h1>
           <p>
             Follow the activity behind Curveball, from the first curve to the
@@ -259,7 +232,6 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
       <section className="stats-trends" aria-label="Platform trajectory">
         <div className="stats-section-heading">
           <div>
-            <p className="stats-eyebrow">THE TRAJECTORY</p>
             <h2>Watch the platform grow.</h2>
           </div>
           <div className="stats-segments" aria-label="Chart time range">
@@ -436,19 +408,16 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         {[
           {
             title: "Highest volume",
-            label: "TOP THREE · ALL TIME",
             list: tokens.slice(0, 3),
             recent: false,
           },
           {
             title: "Fresh off the launchpad",
-            label: "THREE MOST RECENT",
             list: newest,
             recent: true,
           },
         ].map((group) => (
           <section key={group.title}>
-            <p className="stats-eyebrow">{group.label}</p>
             <div className="stats-section-heading">
               <h2>{group.title}</h2>
               <InlineArrow direction="right" />
@@ -487,138 +456,8 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           </section>
         ))}
       </div>
-      <section className="stats-directory" aria-labelledby="stats-all-title">
-        <div className="stats-section-heading">
-          <div>
-            <p className="stats-eyebrow">THE COMPLETE PICTURE</p>
-            <h2 id="stats-all-title">
-              All launched tokens{" "}
-              <span className="stats-count">{count(totals?.tokens)}</span>
-            </h2>
-          </div>
-          <AppLink route="markets" navigate={navigate} className="text-link">
-            Explore markets <InlineArrow direction="right" />
-          </AppLink>
-        </div>
-        <div className="stats-table-toolbar">
-          <input
-            type="search"
-            aria-label="Search launched tokens"
-            placeholder="Search name, symbol or address"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-          />
-          <label>
-            Sort by{" "}
-            <select
-              value={sort}
-              onChange={(e) => {
-                setSort(e.target.value);
-                setPage(0);
-              }}
-            >
-              <option value="volume">All-time volume</option>
-              <option value="24h">24h volume</option>
-              <option value="newest">Newest launch</option>
-            </select>
-          </label>
-        </div>
-        <div className="stats-table-scroll">
-          <table>
-            <caption className="visually-hidden">
-              All tokens launched on the platform, ranked by the selected sort
-            </caption>
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Status</th>
-                <th>Total volume</th>
-                <th>24h volume</th>
-                <th>Price · 24h</th>
-                <th>Trades</th>
-                <th>Launched (UTC)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered
-                .slice(currentPage * 10, currentPage * 10 + 10)
-                .map((t) => (
-                  <tr key={t.address}>
-                    <td>
-                      <TokenName token={t} navigate={navigate} />
-                    </td>
-                    <td>
-                      <span
-                        className={`stats-status ${t.graduated ? "is-graduated" : ""}`}
-                      >
-                        {status(t)}
-                      </span>
-                    </td>
-                    <td>
-                      <Amount value={t.volumeWei} />
-                    </td>
-                    <td>
-                      <Amount value={t.volume24hWei} />
-                    </td>
-                    <td
-                      className={
-                        t.change24hBps !== null && t.change24hBps < 0
-                          ? "stats-negative"
-                          : "stats-positive"
-                      }
-                    >
-                      {t.change24hBps === null
-                        ? "—"
-                        : `${t.change24hBps >= 0 ? "+" : ""}${(t.change24hBps / 100).toFixed(2)}%`}
-                    </td>
-                    <td>{count(t.trades)}</td>
-                    <td>{date(t.createdAt)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        {!filtered.length && (
-          <p className="stats-empty" role="status">
-            {data
-              ? search
-                ? "No tokens match your search."
-                : "The first launch will appear here automatically."
-              : query.isPending
-                ? "Loading tokens…"
-                : "Token data unavailable."}
-          </p>
-        )}
-        <div className="stats-table-footer">
-          <span>
-            {filtered.length
-              ? `${currentPage * 10 + 1}–${Math.min(currentPage * 10 + 10, filtered.length)} of ${filtered.length} tokens`
-              : "0 tokens"}
-          </span>
-          <div>
-            <button
-              type="button"
-              disabled={currentPage === 0}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={currentPage >= lastPage}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </section>
       <footer className="stats-source">
         <div>
-          <p className="stats-eyebrow">BEHIND THE NUMBERS</p>
           <p>
             Volume counts each indexed curve trade and pool swap once, in WETH.
             Only tokens from this launchpad are included; orphaned events are
@@ -628,9 +467,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           </p>
           <p>
             24h metrics use a rolling window. Charts use UTC days; today is
-            partial. Pool activity reflects indexed pools. Price changes for
-            tokens with less than 24 hours of trading use their first indexed
-            trade.
+            partial. Pool activity reflects indexed pools.
           </p>
           {launchpadAddress && (
             <a
