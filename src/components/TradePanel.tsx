@@ -29,6 +29,7 @@ import { useStablecoinQuote } from "../lib/useStablecoinQuote";
 import { useQueryClient } from "@tanstack/react-query";
 import "./tradePayment.css";
 import { routeHref } from "../app/routeTree";
+import { Dialog } from "@base-ui/react/dialog";
 
 const SLIPPAGE_BPS = 300; // useStore sends minOut at 97% of the quote.
 const PRESETS = [25, 50, 100];
@@ -97,6 +98,7 @@ export function TradePanel({
     pendingStablecoinBuy,
   } = useStore();
   const [payment, setPayment] = useState("weth");
+  const [walletHelpOpen, setWalletHelpOpen] = useState(false);
   const queryClient = useQueryClient();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
   const marketFactory = launchpadAddress
@@ -319,6 +321,10 @@ export function TradePanel({
 
   async function submitTrade() {
     if (stablecoinSelected) {
+      if (stable.walletStatus === "unsupported") {
+        setWalletHelpOpen(true);
+        return;
+      }
       if (!stable.quote) return;
       await buyWithStablecoin(token, stable.quote);
       void queryClient.invalidateQueries({
@@ -355,41 +361,46 @@ export function TradePanel({
       {side === "buy" && (stablecoinAvailable || stablecoinSelected) && (
         <div className="trade-payment">
           <label htmlFor="trade-payment">Pay with</label>
-          <select
-            id="trade-payment"
-            value={payment}
-            disabled={isPending}
-            onChange={(event) => {
-              setAmount("0");
-              setPayment(event.target.value);
-            }}
+          <div
+            className={`trade-payment-choice${stablecoinSelected ? " with-icon" : ""}`}
           >
-            <option value="weth">{quoteSymbol} / ETH</option>
-            <option value="usdc" disabled={!stablecoinAvailable}>
-              USDC.e
-            </option>
-          </select>
+            {stablecoinSelected && (
+              <img src="/usdc.svg" alt="" width="22" height="22" />
+            )}
+            <select
+              id="trade-payment"
+              value={payment}
+              disabled={isPending}
+              onChange={(event) => {
+                setAmount("0");
+                setPayment(event.target.value);
+              }}
+            >
+              <option value="weth">{quoteSymbol} / ETH</option>
+              <option value="usdc" disabled={!stablecoinAvailable}>
+                USDC.e
+              </option>
+            </select>
+          </div>
         </div>
       )}
 
-      {stablecoinSelected && (
-        <div className="stablecoin-payment-details">
-          <p>
-            Buy directly with USDC.e. Conversion to WETH is included in the
-            purchase.
-          </p>
-          <p className="trade-hint" role="status">
-            {!stablecoinAvailable
-              ? "USDC.e buys are available on open RISE mainnet curves."
-              : stable.error}
-          </p>
-          {assetBalance !== undefined && stable.amountIn > assetBalance && (
-            <p className="trade-hint warn" role="alert">
-              Not enough USDC.e for this buy.
-            </p>
-          )}
-        </div>
-      )}
+      {stablecoinSelected &&
+        (stable.error ||
+          (assetBalance !== undefined && stable.amountIn > assetBalance)) && (
+          <div className="stablecoin-payment-details">
+            {stable.error && (
+              <p className="trade-hint" role="status">
+                {stable.error}
+              </p>
+            )}
+            {assetBalance !== undefined && stable.amountIn > assetBalance && (
+              <p className="trade-hint warn" role="alert">
+                Not enough USDC.e for this buy.
+              </p>
+            )}
+          </div>
+        )}
 
       {pendingStablecoinBuy && (
         <div className="stablecoin-pending" role="status">
@@ -525,7 +536,12 @@ export function TradePanel({
             }}
             onChange={(event) => setAmount(event.target.value)}
           />
-          <span className="amount-unit">{payingWith}</span>
+          <span className="amount-unit">
+            {stablecoinSelected && (
+              <img src="/usdc.svg" alt="" width="20" height="20" />
+            )}
+            {payingWith}
+          </span>
         </div>
         {side === "buy" &&
           !stablecoinSelected &&
@@ -613,13 +629,6 @@ export function TradePanel({
         )}
       </div>
 
-      {stablecoinSelected && (
-        <p className="trade-hint">
-          Swap and curve fees are included in the quote. Unspent WETH stays in
-          your wallet. Your wallet shows network fees before confirmation.
-        </p>
-      )}
-
       {address ? (
         <button
           type="button"
@@ -631,10 +640,10 @@ export function TradePanel({
             buyFunding?.canFund === false ||
             (stablecoinSelected &&
               (!stablecoinAvailable ||
-                !stable.quote ||
-                !stable.atomicSupported ||
-                assetBalance === undefined ||
-                stable.amountIn > assetBalance ||
+                (stable.walletStatus !== "unsupported" &&
+                  (!stable.quote ||
+                    assetBalance === undefined ||
+                    stable.amountIn > assetBalance)) ||
                 Boolean(pendingStablecoinBuy))) ||
             (side === "buy" ? !canBuyNow : !canSellNow)
           }
@@ -644,9 +653,13 @@ export function TradePanel({
             {tradeProgress
               ? tradeButtonLabel(tradeProgress.side, tradeProgress.phase)
               : stablecoinSelected
-                ? stable.loading
-                  ? "Getting USDC.e quote…"
-                  : "Buy with USDC.e"
+                ? stable.walletStatus === "wrong-network"
+                  ? "Switch to RISE mainnet"
+                  : stable.walletStatus === "checking"
+                    ? "Checking wallet…"
+                    : stable.loading
+                      ? "Getting USDC.e quote…"
+                      : "Buy with USDC.e"
                 : tradeButtonLabel(side, null)}
           </span>
         </button>
@@ -670,6 +683,32 @@ export function TradePanel({
           Connect wallet to trade
         </button>
       )}
+      <Dialog.Root open={walletHelpOpen} onOpenChange={setWalletHelpOpen}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="trade-payment-backdrop" />
+          <Dialog.Popup className="trade-payment-modal">
+            <Dialog.Title>Use another payment method</Dialog.Title>
+            <Dialog.Description>
+              This wallet can’t complete a USDC.e purchase. You can buy with
+              WETH instead.
+            </Dialog.Description>
+            <div className="trade-payment-modal-actions">
+              <Dialog.Close className="trade-payment-modal-cancel">
+                Cancel
+              </Dialog.Close>
+              <Dialog.Close
+                className="trade-payment-modal-primary"
+                onClick={() => {
+                  setAmount("0");
+                  setPayment("weth");
+                }}
+              >
+                Use WETH
+              </Dialog.Close>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
       {graduatedVenue && (
         <div className="trade-powered-by">
           <span>Powered by</span>
