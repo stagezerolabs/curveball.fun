@@ -1,5 +1,27 @@
 import { pool } from "../../../platform/db.mjs";
 import { config } from "../../../platform/config.mjs";
+import { loadProtocolAnalytics } from "../../../analytics/protocolAnalytics.mjs";
+
+let analyticsSnapshot;
+let analyticsExpiresAt = 0;
+let analyticsRequest;
+
+export async function protocolAnalytics() {
+  if (analyticsSnapshot && Date.now() < analyticsExpiresAt)
+    return analyticsSnapshot;
+  if (!analyticsRequest) {
+    analyticsRequest = loadProtocolAnalytics(pool, config)
+      .then((snapshot) => {
+        analyticsSnapshot = snapshot;
+        analyticsExpiresAt = Date.now() + 15_000;
+        return snapshot;
+      })
+      .finally(() => {
+        analyticsRequest = null;
+      });
+  }
+  return analyticsRequest;
+}
 
 export async function protocolStats() {
   const result = await pool.query(
