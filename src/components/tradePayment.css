@@ -1,30 +1,77 @@
-.trade-panel .trade-payment-choice {
-  position: relative;
-  padding: 0;
-}
-.trade-payment-choice select {
-  background: transparent;
-  border: 0;
+.trade-panel .payment-currency-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
   border-radius: 999px;
+  background: var(--surface);
   color: var(--ink);
-  cursor: pointer;
   font: inherit;
-  min-height: 36px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.payment-currency-trigger:hover:not(:disabled),
+.payment-currency-trigger[data-popup-open] {
+  background: var(--raise);
+}
+.payment-currency-trigger:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.payment-currency-chevron {
+  display: inline-flex;
+  color: var(--muted);
+  transition: transform 120ms ease;
+}
+.payment-currency-trigger[data-popup-open] .payment-currency-chevron {
+  transform: rotate(180deg);
+}
+.payment-currency-positioner {
+  z-index: 100;
+}
+.payment-currency-menu {
+  width: 190px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raise);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 20%);
+  padding: 6px;
+  outline: none;
+}
+.payment-currency-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
   padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
 }
-.trade-payment-choice select:focus-visible {
-  outline: 2px solid var(--lime);
-  outline-offset: 3px;
+.payment-currency-option[data-highlighted] {
+  background: var(--surface);
 }
-.trade-payment-choice > img {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
+.payment-currency-option[data-selected] {
+  background: color-mix(in srgb, var(--market-up) 12%, transparent);
 }
-.trade-payment-choice.with-icon select {
-  padding-left: 36px;
+.payment-currency-option[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.payment-currency-check {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--market-up);
 }
 .trade-panel .amount-unit {
   display: inline-flex;
