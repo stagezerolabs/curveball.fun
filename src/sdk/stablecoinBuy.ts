@@ -17,6 +17,7 @@ import {
   waitForCallsStatus,
 } from "wagmi/actions";
 import type { Config } from "wagmi";
+import type { TradeProgress } from "./sdk";
 import { decodeEventLog } from "viem";
 import {
   applySlippage,
@@ -144,6 +145,22 @@ export class PendingStablecoinBuyError extends Error {
     );
     this.name = "PendingStablecoinBuyError";
   }
+}
+
+export class RevertedStablecoinBuyError extends Error {
+  constructor(readonly batchId: string) {
+    super("Stablecoin buy reverted. No conversion or purchase completed.");
+    this.name = "RevertedStablecoinBuyError";
+  }
+}
+
+export type StablecoinBuyIdentity = Pick<
+  StablecoinBuyQuote,
+  "chainId" | "launchpad" | "account" | "token"
+>;
+
+export function supportsAtomicBuy(status: string | undefined) {
+  return status === "supported" || status === "ready";
 }
 
 const defaultActions = {
@@ -333,7 +350,14 @@ export function createStablecoinBuySdk(
     });
   }
 
-  async function buy(quote: StablecoinBuyQuote) {
+  async function buy(
+    quote: StablecoinBuyQuote,
+    options: {
+      onProgress?: TradeProgress;
+      onSubmitted?: (batchId: string) => void;
+    } = {},
+  ) {
+    options.onProgress?.("preparing");
     const account = wallet();
     if (
       quote.chainId !== chainId ||
@@ -362,7 +386,7 @@ export function createStablecoinBuySdk(
         chainId,
       }),
     ]);
-    if (capabilities.atomic?.status !== "supported")
+    if (!supportsAtomicBuy(capabilities.atomic?.status))
       throw new Error("This wallet cannot execute an atomic stablecoin buy.");
     if (balance < quote.amountIn)
       throw new Error("Your stablecoin balance is too low for this buy.");
@@ -374,6 +398,7 @@ export function createStablecoinBuySdk(
     ) {
       throw new Error("Your wallet changed. Refresh this buy quote.");
     }
+    options.onProgress?.("tradeWallet");
     const batch = await actions.sendCalls(config, {
       account: account.address,
       connector: account.connector,
@@ -382,20 +407,35 @@ export function createStablecoinBuySdk(
       forceAtomic: true,
       experimental_fallback: false,
     });
+    options.onSubmitted?.(batch.id);
+    options.onProgress?.("tradeConfirming");
+    return confirmBuy(quote, batch.id);
+  }
+
+  async function confirmBuy(quote: StablecoinBuyIdentity, batchId: string) {
+    const account = wallet();
+    if (
+      quote.chainId !== chainId ||
+      getAddress(quote.launchpad) !== getAddress(launchpad) ||
+      getAddress(quote.account) !== account.address
+    ) {
+      throw new PendingStablecoinBuyError(
+        batchId,
+        new Error("Reconnect the wallet that submitted this buy."),
+      );
+    }
     let status;
     try {
       status = await actions.waitForCallsStatus(config, {
-        id: batch.id,
+        id: batchId,
         connector: account.connector,
         timeout: 120_000,
       });
     } catch (error) {
-      throw new PendingStablecoinBuyError(batch.id, error);
+      throw new PendingStablecoinBuyError(batchId, error);
     }
     if (status.status === "failure" && status.atomic)
-      throw new Error(
-        "Stablecoin buy reverted. No conversion or purchase completed.",
-      );
+      throw new RevertedStablecoinBuyError(batchId);
     const receipts = status.receipts;
     if (
       status.status !== "success" ||
@@ -404,7 +444,7 @@ export function createStablecoinBuySdk(
       !receipts ||
       receipts.length !== 1
     ) {
-      throw new PendingStablecoinBuyError(batch.id);
+      throw new PendingStablecoinBuyError(batchId);
     }
     let receipt;
     try {
@@ -413,10 +453,10 @@ export function createStablecoinBuySdk(
         chainId,
       });
     } catch (error) {
-      throw new PendingStablecoinBuyError(batch.id, error);
+      throw new PendingStablecoinBuyError(batchId, error);
     }
     if (receipt.status !== "success")
-      throw new Error("Stablecoin buy reverted.");
+      throw new RevertedStablecoinBuyError(batchId);
     for (const log of receipt.logs) {
       if (getAddress(log.address) !== getAddress(launchpad)) continue;
       try {
@@ -433,7 +473,7 @@ export function createStablecoinBuySdk(
           event.args.isBuy
         ) {
           return {
-            batchId: batch.id,
+            batchId,
             hash: receipt.transactionHash,
             receipt,
             trade: event.args,
@@ -443,8 +483,8 @@ export function createStablecoinBuySdk(
         /* Other launchpad events are not proof of this buy. */
       }
     }
-    throw new PendingStablecoinBuyError(batch.id);
+    throw new PendingStablecoinBuyError(batchId);
   }
 
-  return Object.freeze({ route, quoteBuy, buy, verifyRoute });
+  return Object.freeze({ route, quoteBuy, buy, confirmBuy, verifyRoute });
 }

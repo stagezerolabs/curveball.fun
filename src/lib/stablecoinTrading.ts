@@ -1,0 +1,32 @@
+import { parseUnits, type Address } from "viem";
+import { createStablecoinBuySdk } from "../sdk/stablecoinBuy";
+import { riseUsdcRoute } from "../sdk/stablecoinRoutes";
+import { activeChainId, curveballSdk, wagmiConfig } from "./web3";
+import { factoryForToken } from "./marketFactories";
+
+export const stablecoinBuySdk =
+  curveballSdk && activeChainId === riseUsdcRoute.chainId
+    ? createStablecoinBuySdk(
+        wagmiConfig,
+        curveballSdk.deployment,
+        riseUsdcRoute,
+      )
+    : null;
+
+export function stablecoinSdkForMarket(factory?: Address | null) {
+  factoryForToken(factory);
+  if (!stablecoinBuySdk)
+    throw new Error("Stablecoin buys are available on RISE mainnet curves.");
+  return stablecoinBuySdk;
+}
+
+/** Reject excess precision instead of silently rounding a user's payment. */
+export function parsePaymentAmount(amount: string, decimals: number): bigint {
+  if (
+    !/^\d+(?:\.\d*)?$/.test(amount) ||
+    (amount.split(".")[1]?.length ?? 0) > decimals
+  ) {
+    throw new Error(`Enter an amount with at most ${decimals} decimal places.`);
+  }
+  return parseUnits(amount, decimals);
+}

@@ -10,7 +10,7 @@ RISE session keys should remove repeat wallet prompts after the user grants limi
 
 The launchpad credits the caller in `held` and applies wallet caps to that address. Executing all calls from the user's smart wallet preserves that accounting. A shared router would become the buyer and would require changes to the launchpad's ownership model. The smart wallet batch is the chosen design.
 
-`src/sdk/stablecoinBuy.ts` owns quotes, route verification, batch construction, and receipt verification. `src/sdk/stablecoinRoutes.ts` exports the recorded mainnet USDC.e route. The existing WETH SDK and trade store do not change in this first increment.
+`src/sdk/stablecoinBuy.ts` owns quotes, route verification, batch construction, and receipt verification. `src/sdk/stablecoinRoutes.ts` exports the recorded mainnet USDC.e route. `src/lib/useStablecoinQuote.ts` owns the debounced stablecoin quote and wallet capability query. The trade store submits the displayed quote and updates the existing market caches after confirmation.
 
 The batch resets the stablecoin allowance, approves the exact input, swaps to the buyer's wallet, and clears the allowance. It then resets the WETH allowance, approves the capped WETH budget, buys, and clears the WETH allowance. Existing allowances to these two spenders are replaced and cleared by the batch.
 
@@ -18,7 +18,11 @@ The router checks its minimum WETH output. The launchpad checks its minimum toke
 
 A static call batch cannot feed the swap's variable return value into the buy. The buy therefore spends at most the guaranteed WETH output. Extra output stays in the user's wallet. A curve wallet cap or remaining curve supply can also leave WETH unspent. Quotes expose the expected WETH spend and remainder. The UI must show this behavior before submitting a buy.
 
-The SDK requires advertised atomic support and uses Viem's `forceAtomic: true` with sequential fallback disabled. Confirmation requires one atomic batch receipt and a matching launchpad `Trade` event for the buyer and token. A timeout preserves the batch ID in `PendingStablecoinBuyError`. The SDK never automatically resubmits a timed-out batch.
+The SDK requires advertised atomic support or an atomic-ready wallet and uses Viem's `forceAtomic: true` with sequential fallback disabled. An atomic-ready wallet must obtain the user's approval to upgrade before submitting. Confirmation requires one atomic batch receipt and a matching launchpad `Trade` event for the buyer and token. A timeout preserves the batch ID in `PendingStablecoinBuyError`. The SDK never automatically resubmits a timed-out batch.
+
+The buy panel offers WETH / ETH and USDC.e on configured RISE mainnet curves. Changing payment currency clears the amount. USDC.e balance presets use six decimals, and excess precision is rejected. The summary shows the minimum token output and expected unspent WETH. Sells and graduated pool trades retain their existing payment behavior.
+
+The app saves submitted batch identities in session storage before waiting for confirmation. Pending buys survive page refreshes. The panel offers **Check buy status** and blocks another USDC.e submission until the first batch is confirmed or verified as reverted. Recovery checks the original batch and never sends another purchase. Storage contains the batch ID, chain, and public account and contract addresses.
 
 ## Verified route
 
@@ -37,6 +41,7 @@ Sources:
 ## Verification commands
 
 - `bun test src/sdk/stablecoinBuy.test.ts` checks quotes, encoded calls, account changes, atomic support, and confirmation failures.
+- `bun test src/lib/stablecoinTrading.test.ts` checks payment precision and pending-batch restoration.
 - `make -C contracts test-stablecoin-sdk` invokes the TypeScript batch builder and executes its calldata against the real local launchpad. The wallet and swap router are test contracts. The test proves caller accounting, preservation of existing WETH, allowance cleanup, and rollback after swap or buy failure.
 - `bun contracts/scripts/check-stablecoin-route.ts` repeats the live route checks at one block through the ad-hoc research RPC. It never broadcasts.
 
@@ -44,12 +49,9 @@ The contract SDK tests require Foundry FFI and Bun. They skip in the ordinary co
 
 ## Remaining work
 
-1. Add a payment selector, six-decimal balance and amount handling, and quote invalidation to the trade flow. Keep stablecoin buys limited to open curves initially.
-2. Show guaranteed token output, stablecoin input, unspent WETH, conversion fees, and network fees. Do not assume gas sponsorship.
-3. Add explicit RISE session grant, inspection, expiry, and revocation. Verify spend-limit semantics across the stablecoin swap, WETH spend, and approval calls before granting permissions. Avoid wildcard targets or selectors.
-4. Add recovery UI for a pending batch ID and inspect its status before retrying.
-5. Fork-test the batch against the actual Icarus router and USDC.e token. Complete a real RISE Wallet purchase when its services are reachable.
+1. Add explicit RISE session grant, inspection, expiry, and revocation. Verify spend-limit semantics across the stablecoin swap, WETH spend, and approval calls before granting permissions. Avoid wildcard targets or selectors.
+2. Fork-test the batch against the actual Icarus router and USDC.e token. Complete a real RISE Wallet purchase when its services are reachable.
 
 The published RISE wallet and relay hosts still fail local DNS resolution in this session. Passkey signing, relay support on mainnet, sponsorship, and session-key execution remain unverified. See the separate RISE Wallet integration plan for the existing local trial.
 
-This work stays on `feat/stablecoin-curve-buys`. The app does not expose the new route yet. No production release or onchain transaction is part of this increment.
+This work stays on `feat/stablecoin-curve-buys`. The local preview exposes the new route. The local Docker stack targets RISE mainnet, not a development chain. Browser verification uses a synthetic wallet and payment balance with live route quotes. It checks the submitted atomic calldata and cancels before broadcast. No production release or onchain transaction is part of this increment.

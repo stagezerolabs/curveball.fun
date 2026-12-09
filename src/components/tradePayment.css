@@ -1,0 +1,52 @@
+.trade-payment {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.trade-payment label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.trade-payment select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  min-height: 42px;
+  padding: 8px 12px;
+}
+.trade-payment select:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+.stablecoin-payment-details,
+.stablecoin-pending {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stablecoin-payment-details p,
+.stablecoin-pending p {
+  margin: 0 0 6px;
+}
+.stablecoin-pending {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.stablecoin-pending button {
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+}

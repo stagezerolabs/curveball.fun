@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import type { ReactNode } from "react";
-import { formatEther, parseAbi, parseEther } from "viem";
+import { formatEther, formatUnits, parseAbi, parseEther } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import {
@@ -24,6 +24,11 @@ import type { Address } from "viem";
 import type { Token } from "../types";
 import { tradeButtonLabel } from "../lib/tradeProgress";
 import { formatUsd, useEthUsdRate } from "./UsdAmount";
+import { stablecoinBuySdk } from "../lib/stablecoinTrading";
+import { useStablecoinQuote } from "../lib/useStablecoinQuote";
+import { useQueryClient } from "@tanstack/react-query";
+import "./tradePayment.css";
+import { routeHref } from "../app/routeTree";
 
 const SLIPPAGE_BPS = 300; // useStore sends minOut at 97% of the quote.
 const PRESETS = [25, 50, 100];
@@ -87,7 +92,12 @@ export function TradePanel({
     quoteContext,
     quoting,
     fetchQuote,
+    buyWithStablecoin,
+    checkStablecoinBuy,
+    pendingStablecoinBuy,
   } = useStore();
+  const [payment, setPayment] = useState("weth");
+  const queryClient = useQueryClient();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
   const marketFactory = launchpadAddress
     ? factoryForToken(token.factory)
@@ -95,6 +105,24 @@ export function TradePanel({
   const venue = tradeVenueForMarket(token);
   const poolMode = venue === "pool";
   const graduatedVenue = venue !== "curve";
+  const stablecoinAvailable = Boolean(stablecoinBuySdk) && venue === "curve";
+  const stablecoinSelected = side === "buy" && payment === "usdc";
+  const stable = useStablecoinQuote({
+    token: token.address,
+    amount,
+    enabled:
+      stablecoinSelected &&
+      stablecoinAvailable &&
+      !isPending &&
+      !pendingStablecoinBuy,
+  });
+  const paymentDecimals = stablecoinSelected
+    ? (stablecoinBuySdk?.route.decimals ?? 6)
+    : 18;
+
+  useEffect(() => {
+    if (side === "sell") setPayment("weth");
+  }, [side]);
   const { data: antiSnipeBps } = useReadContract({
     address: marketFactory,
     abi: curveLaunchpadAbi,
@@ -182,21 +210,33 @@ export function TradePanel({
     : canSell;
 
   const quoteSymbol = token.quoteSymbol ?? "WETH";
-  const payingWith = side === "buy" ? quoteSymbol : token.symbol;
+  const payingWith =
+    side === "buy"
+      ? stablecoinSelected
+        ? "USDC.e"
+        : quoteSymbol
+      : token.symbol;
   const receiving = side === "buy" ? token.symbol : quoteSymbol;
 
   // Buying spends the quote token, selling spends the token itself.
-  const balanceOf = side === "buy" ? quoteToken : token.address;
+  const balanceOf =
+    side === "buy"
+      ? stablecoinSelected
+        ? stablecoinBuySdk?.route.asset
+        : quoteToken
+      : token.address;
   const { data: assetBalance } = useReadContract({
     address: balanceOf ?? undefined,
     abi: erc20Abi,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
+    chainId: activeChainId,
     query: { enabled: Boolean(balanceOf && address), refetchInterval: 15_000 }, // indexer-backed app: 5s RPC polling is churn, not freshness
   });
   const { data: nativeBalance } = useBalance({ address });
 
   useEffect(() => {
+    if (stablecoinSelected) return;
     const timeout = setTimeout(() => fetchQuote(token), 300);
     const refresh = poolMode
       ? setInterval(() => fetchQuote(token), 15_000)
@@ -211,28 +251,48 @@ export function TradePanel({
       if (refresh !== undefined) clearInterval(refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, side, token.address, token.pool, venue, antiSnipeBps]);
+  }, [
+    amount,
+    side,
+    token.address,
+    token.pool,
+    venue,
+    antiSnipeBps,
+    stablecoinSelected,
+  ]);
 
-  const visibleQuote = graduatedVenue && !poolQuoteReady ? null : quotePreview;
+  const visibleQuote = stablecoinSelected
+    ? (stable.quote?.quotedTokens ?? null)
+    : graduatedVenue && !poolQuoteReady
+      ? null
+      : quotePreview;
   const received =
     visibleQuote !== null ? Number(formatEther(visibleQuote)) : null;
-  const atLeast =
-    received === null ? null : received * (1 - SLIPPAGE_BPS / 10_000);
+  const atLeast = stablecoinSelected
+    ? stable.quote
+      ? Number(formatEther(stable.quote.minimumTokens))
+      : null
+    : received === null
+      ? null
+      : received * (1 - SLIPPAGE_BPS / 10_000);
 
   // Compare the execution rate with the current curve rate to show order impact.
   const input = Number(amount);
   let inputWei = 0n;
   try {
-    inputWei = parseEther(amount || "0");
+    inputWei = stablecoinSelected ? stable.amountIn : parseEther(amount || "0");
   } catch {
     /* Invalid input remains disabled. */
   }
   const buyFunding =
-    side === "buy"
+    side === "buy" && !stablecoinSelected
       ? getBuyFundingState(amount, assetBalance, nativeBalance?.value)
       : null;
   const presetBalance =
-    side === "buy" && assetBalance !== undefined && nativeBalance
+    side === "buy" &&
+    !stablecoinSelected &&
+    assetBalance !== undefined &&
+    nativeBalance
       ? assetBalance +
         (nativeBalance.value > NATIVE_GAS_RESERVE
           ? nativeBalance.value - NATIVE_GAS_RESERVE
@@ -241,7 +301,9 @@ export function TradePanel({
   const executionRate =
     received && input > 0
       ? side === "buy"
-        ? input / received
+        ? (stablecoinSelected
+            ? Number(formatEther(stable.quote?.quotedWethSpent ?? 0n))
+            : input) / received
         : received / input
       : null;
   const tradeImpact =
@@ -252,7 +314,19 @@ export function TradePanel({
   function applyPreset(percent: number) {
     if (presetBalance === undefined) return;
     const portion = (presetBalance * BigInt(percent)) / 100n;
-    setAmount(formatEther(portion));
+    setAmount(formatUnits(portion, paymentDecimals));
+  }
+
+  async function submitTrade() {
+    if (stablecoinSelected) {
+      if (!stable.quote) return;
+      await buyWithStablecoin(token, stable.quote);
+      void queryClient.invalidateQueries({
+        queryKey: ["stablecoin-buy-quote"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["readContract"] });
+      void queryClient.invalidateQueries({ queryKey: ["balance"] });
+    } else await trade(side, token);
   }
 
   return (
@@ -262,6 +336,7 @@ export function TradePanel({
           type="button"
           className={side === "buy" ? "active buy" : ""}
           aria-pressed={side === "buy"}
+          disabled={isPending}
           onClick={() => setSide("buy")}
         >
           Buy
@@ -270,11 +345,93 @@ export function TradePanel({
           type="button"
           className={side === "sell" ? "active sell" : ""}
           aria-pressed={side === "sell"}
+          disabled={isPending}
           onClick={() => setSide("sell")}
         >
           Sell
         </button>
       </div>
+
+      {side === "buy" && (stablecoinAvailable || stablecoinSelected) && (
+        <div className="trade-payment">
+          <label htmlFor="trade-payment">Pay with</label>
+          <select
+            id="trade-payment"
+            value={payment}
+            disabled={isPending}
+            onChange={(event) => {
+              setAmount("0");
+              setPayment(event.target.value);
+            }}
+          >
+            <option value="weth">{quoteSymbol} / ETH</option>
+            <option value="usdc" disabled={!stablecoinAvailable}>
+              USDC.e
+            </option>
+          </select>
+        </div>
+      )}
+
+      {stablecoinSelected && (
+        <div className="stablecoin-payment-details">
+          <p>
+            Buy directly with USDC.e. Conversion to WETH is included in the
+            purchase.
+          </p>
+          <p className="trade-hint" role="status">
+            {!stablecoinAvailable
+              ? "USDC.e buys are available on open RISE mainnet curves."
+              : stable.error}
+          </p>
+          {assetBalance !== undefined && stable.amountIn > assetBalance && (
+            <p className="trade-hint warn" role="alert">
+              Not enough USDC.e for this buy.
+            </p>
+          )}
+        </div>
+      )}
+
+      {pendingStablecoinBuy && (
+        <div className="stablecoin-pending" role="status">
+          <p>
+            A USDC.e buy was submitted. Check its status before buying again.
+          </p>
+          <span>
+            Batch: <code>{pendingStablecoinBuy.batchId}</code>
+          </span>
+          {pendingStablecoinBuy.token.toLowerCase() ===
+          token.address.toLowerCase() ? (
+            <button
+              type="button"
+              disabled={
+                isPending ||
+                address?.toLowerCase() !==
+                  pendingStablecoinBuy.account.toLowerCase()
+              }
+              onClick={async () => {
+                await checkStablecoinBuy(token);
+                void queryClient.invalidateQueries({
+                  queryKey: ["readContract"],
+                });
+              }}
+            >
+              Check buy status
+            </button>
+          ) : (
+            <a
+              href={routeHref("market", {
+                address: pendingStablecoinBuy.token,
+              })}
+            >
+              View pending buy
+            </a>
+          )}
+          {address?.toLowerCase() !==
+            pendingStablecoinBuy.account.toLowerCase() && (
+            <p>Reconnect {pendingStablecoinBuy.account} to check this buy.</p>
+          )}
+        </div>
+      )}
 
       {poolAvailability === "pool-pending" && (
         <p className="notice" role="status">
@@ -336,7 +493,7 @@ export function TradePanel({
               <button
                 key={percent}
                 type="button"
-                disabled={presetBalance === undefined}
+                disabled={isPending || presetBalance === undefined}
                 onClick={() => applyPreset(percent)}
               >
                 {percent === 100 ? "Max" : `${percent}%`}
@@ -353,6 +510,7 @@ export function TradePanel({
             step="any"
             inputMode="decimal"
             autoComplete="off"
+            disabled={isPending}
             placeholder="0"
             value={amount === "0" ? "" : amount}
             style={{
@@ -370,12 +528,22 @@ export function TradePanel({
           <span className="amount-unit">{payingWith}</span>
         </div>
         {side === "buy" &&
+          !stablecoinSelected &&
           quoteSymbol === "WETH" &&
           Number.isFinite(input) &&
           input > 0 && <UsdHint weth={input} />}
       </div>
 
-      {side === "buy" && (
+      {stablecoinSelected && (
+        <p className="trade-hint">
+          Balance:{" "}
+          {assetBalance === undefined
+            ? "…"
+            : formatUnits(assetBalance, paymentDecimals)}{" "}
+          USDC.e
+        </p>
+      )}
+      {side === "buy" && !stablecoinSelected && (
         <TradeFundingStatus
           amount={amount}
           wethBalance={assetBalance}
@@ -386,7 +554,7 @@ export function TradePanel({
         <Row
           label="You receive"
           value={
-            quoting ? (
+            (stablecoinSelected ? stable.loading : quoting) ? (
               "…"
             ) : received === null ? (
               "—"
@@ -409,6 +577,21 @@ export function TradePanel({
           }
         />
         <Row label="Slippage limit" value={`${SLIPPAGE_BPS / 100}%`} />
+        {stablecoinSelected && (
+          <Row
+            label="WETH left (est.)"
+            value={
+              stable.quote ? (
+                <TokenAmount
+                  value={Number(formatEther(stable.quote.quotedWethRemainder))}
+                  symbol="WETH"
+                />
+              ) : (
+                "—"
+              )
+            }
+          />
+        )}
         <Row
           label={graduatedVenue ? "Pool fee" : "Curve fee + creator tax"}
           value={
@@ -430,6 +613,13 @@ export function TradePanel({
         )}
       </div>
 
+      {stablecoinSelected && (
+        <p className="trade-hint">
+          Swap and curve fees are included in the quote. Unspent WETH stays in
+          your wallet. Your wallet shows network fees before confirmation.
+        </p>
+      )}
+
       {address ? (
         <button
           type="button"
@@ -439,14 +629,25 @@ export function TradePanel({
             isPending ||
             inputWei <= 0n ||
             buyFunding?.canFund === false ||
+            (stablecoinSelected &&
+              (!stablecoinAvailable ||
+                !stable.quote ||
+                !stable.atomicSupported ||
+                assetBalance === undefined ||
+                stable.amountIn > assetBalance ||
+                Boolean(pendingStablecoinBuy))) ||
             (side === "buy" ? !canBuyNow : !canSellNow)
           }
-          onClick={() => trade(side, token)}
+          onClick={submitTrade}
         >
           <span aria-live="polite" aria-atomic="true">
             {tradeProgress
               ? tradeButtonLabel(tradeProgress.side, tradeProgress.phase)
-              : tradeButtonLabel(side, null)}
+              : stablecoinSelected
+                ? stable.loading
+                  ? "Getting USDC.e quote…"
+                  : "Buy with USDC.e"
+                : tradeButtonLabel(side, null)}
           </span>
         </button>
       ) : authenticated ? (
