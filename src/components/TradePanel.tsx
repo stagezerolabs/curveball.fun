@@ -358,33 +358,6 @@ export function TradePanel({
         </button>
       </div>
 
-      {side === "buy" && (stablecoinAvailable || stablecoinSelected) && (
-        <div className="trade-payment">
-          <label htmlFor="trade-payment">Pay with</label>
-          <div
-            className={`trade-payment-choice${stablecoinSelected ? " with-icon" : ""}`}
-          >
-            {stablecoinSelected && (
-              <img src="/usdc.svg" alt="" width="22" height="22" />
-            )}
-            <select
-              id="trade-payment"
-              value={payment}
-              disabled={isPending}
-              onChange={(event) => {
-                setAmount("0");
-                setPayment(event.target.value);
-              }}
-            >
-              <option value="weth">{quoteSymbol} / ETH</option>
-              <option value="usdc" disabled={!stablecoinAvailable}>
-                USDC.e
-              </option>
-            </select>
-          </div>
-        </div>
-      )}
-
       {stablecoinSelected &&
         (stable.error ||
           (assetBalance !== undefined && stable.amountIn > assetBalance)) && (
@@ -536,12 +509,32 @@ export function TradePanel({
             }}
             onChange={(event) => setAmount(event.target.value)}
           />
-          <span className="amount-unit">
-            {stablecoinSelected && (
-              <img src="/usdc.svg" alt="" width="20" height="20" />
-            )}
-            {payingWith}
-          </span>
+          {side === "buy" && (stablecoinAvailable || stablecoinSelected) ? (
+            <div
+              className={`amount-unit trade-payment-choice${stablecoinSelected ? " with-icon" : ""}`}
+            >
+              {stablecoinSelected && (
+                <img src="/usdc.svg" alt="" width="20" height="20" />
+              )}
+              <select
+                id="trade-payment"
+                aria-label="Payment currency"
+                value={payment}
+                disabled={isPending}
+                onChange={(event) => {
+                  setAmount("0");
+                  setPayment(event.target.value);
+                }}
+              >
+                <option value="weth">{quoteSymbol} / ETH</option>
+                <option value="usdc" disabled={!stablecoinAvailable}>
+                  USDC.e
+                </option>
+              </select>
+            </div>
+          ) : (
+            <span className="amount-unit">{payingWith}</span>
+          )}
         </div>
         {side === "buy" &&
           !stablecoinSelected &&

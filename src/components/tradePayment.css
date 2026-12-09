@@ -1,29 +1,20 @@
-.trade-payment {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
+.trade-panel .trade-payment-choice {
+  position: relative;
+  padding: 0;
 }
-.trade-payment label {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-.trade-payment select {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+.trade-payment-choice select {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
   color: var(--ink);
+  cursor: pointer;
   font: inherit;
-  min-height: 42px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 6px 10px;
 }
-.trade-payment select:focus-visible {
+.trade-payment-choice select:focus-visible {
   outline: 2px solid var(--lime);
   outline-offset: 3px;
-}
-.trade-payment-choice {
-  position: relative;
 }
 .trade-payment-choice > img {
   position: absolute;
@@ -33,7 +24,7 @@
   pointer-events: none;
 }
 .trade-payment-choice.with-icon select {
-  padding-left: 40px;
+  padding-left: 36px;
 }
 .trade-panel .amount-unit {
   display: inline-flex;
