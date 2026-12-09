@@ -33,6 +33,34 @@ export function publishedSnapshotQuery(chainId, category, rules = LEADERBOARD_RU
   };
 }
 
+export function publishedRowsQuery(chainId, snapshotId, category = "consistent") {
+  const order = `CASE WHEN $3='followers' THEN NULL ELSE (lr.metrics->>'returnBps')::numeric END DESC NULLS LAST,lr.rank`;
+  return {
+    text: `SELECT lr.address,ROW_NUMBER() OVER (ORDER BY ${order}) AS rank,lr.metrics AS published_metrics,
+        (SELECT COUNT(*) FROM follows f WHERE f.chain_id=$1 AND f.followed_address=lr.address) AS follower_count
+      FROM leaderboard_rows lr
+      WHERE lr.snapshot_id=$2 AND lr.eligible=true AND EXISTS (
+        WITH transfer_balances AS (
+          SELECT token_address,
+            SUM(CASE WHEN to_address=lr.address THEN amount ELSE 0 END)-
+            SUM(CASE WHEN from_address=lr.address THEN amount ELSE 0 END) AS balance
+          FROM asset_transfers
+          WHERE chain_id=$1 AND orphaned=false AND (to_address=lr.address OR from_address=lr.address)
+          GROUP BY token_address
+        ), position_tokens AS (
+          SELECT token_address FROM curve_positions WHERE chain_id=$1 AND trader_address=lr.address
+          UNION SELECT token_address FROM transfer_balances
+        )
+        SELECT 1 FROM position_tokens pt
+        JOIN markets m ON m.chain_id=$1 AND m.token_address=pt.token_address AND m.orphaned=false
+        LEFT JOIN transfer_balances tb ON tb.token_address=pt.token_address
+        LEFT JOIN curve_positions cp ON cp.chain_id=$1 AND cp.trader_address=lr.address AND cp.token_address=pt.token_address
+        WHERE COALESCE(tb.balance,cp.known_basis_token_balance,0)>0
+      ) ORDER BY ${order} LIMIT 100`,
+    values: [chainId, snapshotId, category],
+  };
+}
+
 function realizedReturnPct(metrics) {
   const cost = BigInt(metrics.realizedCostWei || 0);
   if (cost <= 0n) return null;

@@ -5,6 +5,7 @@ import { pulseGraph } from "./pulse.mjs";
 import { followingActivitySql } from "../../../analytics/pulseSql.mjs";
 import {
   publishedSnapshotQuery,
+  publishedRowsQuery,
   shapeLeaderboardResponse,
 } from "./leaderboardResponse.mjs";
 
@@ -19,13 +20,8 @@ async function publishedBoard(category) {
     const snapshotResult = await pool.query(query.text, query.values);
     const snapshot = snapshotResult.rows[0] || null;
     if (!snapshot || snapshot.status !== "ranked") return { snapshot, rows: [] };
-    const rows = await pool.query(
-      `SELECT lr.address,lr.rank,lr.metrics AS published_metrics,
-        (SELECT COUNT(*) FROM follows f WHERE f.chain_id=$1 AND f.followed_address=lr.address) AS follower_count
-      FROM leaderboard_rows lr
-      WHERE lr.snapshot_id=$2 AND lr.eligible=true ORDER BY lr.rank LIMIT 100`,
-      [config.chainId, snapshot.id],
-    );
+    const rowQuery = publishedRowsQuery(config.chainId, snapshot.id, category);
+    const rows = await pool.query(rowQuery.text, rowQuery.values);
     return { snapshot, rows: rows.rows };
   })();
   leaderboardPublicCache.set(category, { expires: Date.now() + 30_000, value });

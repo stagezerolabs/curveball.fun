@@ -104,6 +104,7 @@ test("ranked rows show the rank and only the return percent", () => {
   const html = render(leaderboard);
   expect(html).toContain('aria-label="Rank 1"');
   expect(html).toContain("+10.0%");
+  expect(html).toContain("Return on peak capital deployed. Highest return ranks first.");
   expect(html).not.toContain("WETH");
   expect(html).not.toContain("Developing");
   // Visible text only; the row keeps its pulse-leader-return class.

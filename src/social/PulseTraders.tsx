@@ -47,6 +47,7 @@ function TraderRow({
         ) : (
           <strong
             className={returnBps != null && returnBps < 0 ? "negative" : ""}
+            title="Return on peak capital deployed. Highest return ranks first."
           >
             {percent(returnBps)}
           </strong>
