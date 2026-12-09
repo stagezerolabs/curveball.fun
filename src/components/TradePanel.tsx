@@ -603,15 +603,6 @@ export function TradePanel({
           input > 0 && <UsdHint weth={input} />}
       </div>
 
-      {stablecoinSelected && (
-        <p className="trade-hint">
-          Balance:{" "}
-          {assetBalance === undefined
-            ? "…"
-            : formatUnits(assetBalance, paymentDecimals)}{" "}
-          USDC.e
-        </p>
-      )}
       {side === "buy" && !stablecoinSelected && (
         <TradeFundingStatus
           amount={amount}
