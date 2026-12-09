@@ -13,6 +13,11 @@ import { applyTheme, readStoredTheme, type Theme } from "../lib/theme";
 // Route-level code splitting: the launchpad SDK, wagmi reads, echarts, and the
 // social API are heavy; loading them only when their route is visited keeps the
 // first meaningful paint (landing + shell) lean for repeated visitors.
+const BridgePage = lazy(() =>
+  import("../pages/BridgePage").then((module) => ({
+    default: module.BridgePage,
+  })),
+);
 const MarketsPage = lazy(() =>
   import("../pages/MarketsPage").then((module) => ({
     default: module.MarketsPage,
@@ -123,6 +128,13 @@ export function App() {
       page = (
         <Suspense fallback={<PageFallback />}>
           <MarketsPage navigate={navigate} />
+        </Suspense>
+      );
+      break;
+    case "bridge":
+      page = (
+        <Suspense fallback={<PageFallback />}>
+          <BridgePage navigate={navigate} />
         </Suspense>
       );
       break;

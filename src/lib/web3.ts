@@ -24,6 +24,7 @@ import {
   defineCurveballDeployment,
 } from "../sdk/curveballSdk";
 import { createCurveballSdk } from "../sdk/sdk";
+import { base, arbitrum } from "viem/chains";
 
 const env = import.meta.env;
 if (!env.VITE_LAUNCHPAD_ADDRESS)
@@ -76,9 +77,16 @@ export const activeChain = defineChain({
 });
 
 // Public RPCs drop log queries under load; viem retries with exponential backoff.
-const transports = {
-  [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
-};
+const transports =
+  activeChainId === RISE_MAINNET_CHAIN_ID
+    ? {
+        [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
+        [base.id]: http(),
+        [arbitrum.id]: http(),
+      }
+    : {
+        [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
+      };
 const projectId = String(env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
 const connectors = connectorsForWallets(
   [
@@ -99,7 +107,10 @@ const connectors = connectorsForWallets(
 );
 export const wagmiConfig = createConfig({
   connectors,
-  chains: [activeChain],
+  chains:
+    activeChainId === RISE_MAINNET_CHAIN_ID
+      ? [activeChain, base, arbitrum]
+      : [activeChain],
   transports,
   ssr: true,
   multiInjectedProviderDiscovery: true,

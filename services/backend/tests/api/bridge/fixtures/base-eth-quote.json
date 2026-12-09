@@ -1,0 +1,116 @@
+{
+  "success": true,
+  "statusCode": 200,
+  "result": {
+    "originChainId": 8453,
+    "destinationChainId": 4153,
+    "quoteType": "EXACT_INPUT",
+    "userAddress": "0x000000000000000000000000000000000000dead",
+    "receiverAddress": "0x000000000000000000000000000000000000dead",
+    "input": {
+      "token": {
+        "chainId": 8453,
+        "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "name": "Ether",
+        "symbol": "ETH",
+        "decimals": 18,
+        "logoURI": "https://media.socket.tech/networks/ethereum.svg",
+        "icon": "https://media.socket.tech/networks/ethereum.svg"
+      },
+      "amount": "10000000000000000",
+      "priceInUsd": 1441.33,
+      "valueInUsd": 14.4133
+    },
+    "routes": [
+      {
+        "userOp": "tx",
+        "quoteId": "0x8c634b87817e4066ad389816b2b138cfc6f80c2b35c0f40abcd5b393f9861151",
+        "expiresAt": 1796818058,
+        "output": {
+          "token": {
+            "chainId": 4153,
+            "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "name": "Ether",
+            "symbol": "ETH",
+            "decimals": 18,
+            "logoURI": "https://media.socket.tech/networks/ethereum.svg",
+            "icon": "https://media.socket.tech/networks/ethereum.svg"
+          },
+          "amount": "9982696560417597",
+          "minAmountOut": "9932783077615509",
+          "priceInUsd": 1441.33,
+          "valueInUsd": 14.3883600334
+        },
+        "estimatedTime": 21,
+        "slippage": 0.5,
+        "suggestedSlippage": 0.5,
+        "routeTags": [
+          "MAX_OUTPUT",
+          "SUGGESTED"
+        ],
+        "routeDetails": {
+          "dexDetails": null,
+          "bridgeDetails": {
+            "protocol": {
+              "name": "kyo-ag",
+              "displayName": "Kyo.ag",
+              "icon": "https://media.socket.tech/bridges/kyo-ag.png"
+            },
+            "inputTokenAddress": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "outputTokenAddress": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "amountIn": "10000000000000000",
+            "amountOut": "9982696560417597",
+            "minAmountOut": "9932783077615509",
+            "slippage": 0.5
+          },
+          "feeDetails": {
+            "feeTakerAddress": "0xe3d091bcb9406ddb9a121e37f4eb1345336afbbf",
+            "feeBps": 20,
+            "feeAmount": "20000000000000",
+            "isFeeInInputToken": true,
+            "feeToken": {
+              "chainId": 8453,
+              "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "name": "Ether",
+              "symbol": "ETH",
+              "decimals": 18,
+              "logoURI": "https://media.socket.tech/networks/ethereum.svg",
+              "icon": "https://media.socket.tech/networks/ethereum.svg"
+            }
+          }
+        },
+        "txData": {
+          "kind": "evm_tx",
+          "object": {
+            "chainId": 8453,
+            "to": "0x50c4E75a512F2A14A7b304787Adf79C4531A5909",
+            "data": "0x2213bc0b00000000000000000000000050cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee000000000000000000000000000000000000000000000000002386f26fc1000000000000000000000000000050cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a00000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000001c4b18248d58c634b87817e4066ad389816b2b138cfc6f80c2b35c0f40abcd5b393f9861151000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee000000000000000000000000000000000000000000000000002386f26fc10000000000000000000000000000e3d091bcb9406ddb9a121e37f4eb1345336afbbf000000000000000000000000000000000000000000000000000012309ce54000000000000000000000000000dd17d9216bd1683c8076b13b045bd1331aadccd70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002374c1d2dbc000000000000000000000000000000000000000000000000000000000000000014000000000000000000000000000000000000000000000000000000000000000445215f6514c88b31b58e80e61ab86a338e12afc93f7517a7245455ac1da1cc1f0230988f687a7811f4bfedea3d341ad165680ae306b01aaeacc205d227629cf157dd9f8210000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "value": "10000000000000000"
+          }
+        },
+        "gasFee": {
+          "gasToken": {
+            "chainId": 8453,
+            "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "name": "Ether",
+            "symbol": "ETH",
+            "decimals": 18,
+            "logoURI": "https://media.socket.tech/networks/ethereum.svg",
+            "icon": "https://media.socket.tech/networks/ethereum.svg"
+          },
+          "gasLimit": "500000",
+          "gasPrice": "10743307",
+          "estimatedFee": "5371653500000",
+          "feeInUsd": 0.0077423253
+        },
+        "statusCheck": {
+          "endpoint": "https://public-backend.socket.tech/v3/swap/status?quoteId=0x8c634b87817e4066ad389816b2b138cfc6f80c2b35c0f40abcd5b393f9861151",
+          "method": "GET",
+          "intervalSec": 5,
+          "maxDurationSec": 600
+        }
+      }
+    ]
+  },
+  "message": null
+}

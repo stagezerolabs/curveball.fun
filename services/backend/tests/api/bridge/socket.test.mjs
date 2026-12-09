@@ -1,0 +1,231 @@
+import { describe, expect, test } from "bun:test";
+import fixture from "./fixtures/base-eth-quote.json";
+import {
+  createBridgeService,
+  normalizeQuote,
+  normalizeStatus,
+  parseQuoteRequest,
+} from "../../../src/api/features/bridge/socket.mjs";
+
+const address = fixture.result.userAddress;
+const body = {
+  sourceChainId: 8453,
+  address,
+  amount: fixture.result.input.amount,
+};
+const quoteId = fixture.result.routes[0].quoteId;
+function quote() {
+  const value = structuredClone(fixture);
+  value.result.routes[0].expiresAt = Math.floor(Date.now() / 1000) + 120;
+  return value;
+}
+function status(state = "PENDING") {
+  return {
+    success: true,
+    result: {
+      quoteId,
+      status: state,
+      origin: { chainId: 8453, userAddress: address, txHash: null },
+      destination: { chainId: 4153, receiverAddress: address, txHash: null },
+    },
+  };
+}
+describe("Socket bridge boundary", () => {
+  test("normalizes a captured live ETH quote without changing calldata", () => {
+    const raw = quote();
+    const result = normalizeQuote(raw, body);
+    expect(result.routes).toHaveLength(1);
+    expect(result.routes[0].transaction).toEqual({
+      to: raw.result.routes[0].txData.object.to,
+      data: raw.result.routes[0].txData.object.data,
+      value: body.amount,
+    });
+    expect(result.routes[0].fee.bps).toBe(20);
+    expect(result.routes[0].destinationChainId).toBe(4153);
+  });
+  test("fixes recipient, destination, tokens, and user operation in the upstream request", async () => {
+    let requested;
+    const service = createBridgeService({
+      mode: "public",
+      chainId: 4153,
+      fetchImpl: async (url) => {
+        requested = new URL(url);
+        return Response.json(quote());
+      },
+    });
+    await service.quote(
+      {
+        ...body,
+        destinationChainId: 1,
+        receiverAddress: "0x0000000000000000000000000000000000000001",
+      },
+      "client",
+    );
+    expect(requested.origin).toBe("https://public-backend.socket.tech");
+    expect(requested.searchParams.get("destinationChainId")).toBe("4153");
+    expect(requested.searchParams.get("receiverAddress")).toBe(address);
+    expect(requested.searchParams.get("userOps")).toBe("tx");
+  });
+  test.each([
+    { sourceChainId: 1 },
+    { amount: "0" },
+    { amount: "1.2" },
+    { amount: "-1" },
+    { amount: String(2n ** 256n) },
+    { amount: "1e18" },
+    { amount: 100 },
+    { address: "0x0000000000000000000000000000000000000000" },
+  ])("rejects invalid user input %j", (bad) =>
+    expect(() => parseQuoteRequest({ ...body, ...bad })).toThrow(),
+  );
+  test.each([
+    (r) => {
+      r.expiresAt = 1;
+    },
+    (r) => {
+      r.txData.object.to = address;
+    },
+    (r) => {
+      r.txData.object.to = 123;
+    },
+    (r) => {
+      r.txData.object.chainId = 1;
+    },
+    (r) => {
+      r.txData.object.value = "100";
+    },
+    (r) => {
+      r.txData.kind = "svm_instructions";
+    },
+    (r) => {
+      r.output.token.chainId = 1;
+    },
+    (r) => {
+      r.output.token.address = address;
+    },
+    (r) => {
+      r.output.minAmountOut = "99999999999999999999";
+    },
+    (r) => {
+      r.approval = { spenderAddress: address };
+    },
+    (r) => {
+      r.gasFee.estimatedFee = "NaN";
+    },
+  ])("drops unsafe or stale routes", (mutate) => {
+    const raw = quote();
+    mutate(raw.result.routes[0]);
+    expect(normalizeQuote(raw, body).routes).toEqual([]);
+  });
+  test("malformed upstream route entries do not reach the wallet", () => {
+    const raw = quote();
+    raw.result.routes = [null, "unexpected", 100, {}];
+    expect(normalizeQuote(raw, body).routes).toEqual([]);
+  });
+  test("rejects a mismatched top-level recipient or amount", () => {
+    const raw = quote();
+    raw.result.receiverAddress = "0x0000000000000000000000000000000000000001";
+    expect(() => normalizeQuote(raw, body)).toThrow();
+    expect(() => normalizeQuote(quote(), { ...body, amount: "12" })).toThrow();
+  });
+  test("credentials stay in dedicated server request headers", async () => {
+    const service = createBridgeService({
+      mode: "dedicated",
+      chainId: 4153,
+      apiKey: "test-key",
+      affiliateId: "test-affiliate",
+      fetchImpl: async (url, options) => {
+        expect(new URL(url).origin).toBe(
+          "https://dedicated-backend.socket.tech",
+        );
+        expect(options.headers["x-api-key"]).toBe("test-key");
+        expect(options.headers.affiliate).toBe("test-affiliate");
+        return Response.json(quote());
+      },
+    });
+    expect(JSON.stringify(service.configuration())).not.toContain("test-key");
+    await service.quote(body, "client");
+  });
+  test.each([
+    { mode: "off", chainId: 4153 },
+    { mode: "public", chainId: 11155931 },
+    { mode: "dedicated", chainId: 4153 },
+  ])("fails closed without configured mainnet access", async (options) => {
+    const service = createBridgeService({
+      ...options,
+      fetchImpl: () => {
+        throw new Error("Must not call");
+      },
+    });
+    expect(service.configuration().enabled).toBe(false);
+    await expect(service.quote(body, "client")).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+  test("limits quote traffic before reaching Socket", async () => {
+    let calls = 0;
+    const service = createBridgeService({
+      mode: "public",
+      chainId: 4153,
+      fetchImpl: async () => {
+        calls++;
+        return Response.json(quote());
+      },
+    });
+    for (let i = 0; i < 12; i++) await service.quote(body, "client");
+    await expect(service.quote(body, "client")).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(calls).toBe(12);
+  });
+  test("normalizes refund and unknown status without inventing completion", () => {
+    for (const state of [
+      "REFUNDING",
+      "REFUND_FAILED",
+      "MANUAL_REVIEW_REQUIRED",
+      "REFUNDED",
+      "EXPIRED",
+    ])
+      expect(normalizeStatus(status(state), quoteId).status).toBe(state);
+    expect(normalizeStatus(status("NEW_PROVIDER_STATE"), quoteId).status).toBe(
+      "UNKNOWN",
+    );
+  });
+  test("rejects mismatched status identities and chains", () => {
+    const raw = status();
+    raw.result.destination.chainId = 1;
+    expect(() => normalizeStatus(raw, quoteId)).toThrow();
+    expect(() => normalizeStatus(status(), `0x${"aa".repeat(32)}`)).toThrow();
+  });
+  test("deduplicates status requests and caches briefly", async () => {
+    let calls = 0;
+    const service = createBridgeService({
+      mode: "public",
+      chainId: 4153,
+      fetchImpl: async () => {
+        calls++;
+        return Response.json(status());
+      },
+    });
+    await Promise.all([
+      service.status(quoteId, "one"),
+      service.status(quoteId, "two"),
+    ]);
+    await service.status(quoteId, "one");
+    expect(calls).toBe(1);
+    await expect(
+      service.status("https://untrusted.example/", "client"),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+  test("handles upstream failures without leaking response details", async () => {
+    const service = createBridgeService({
+      mode: "public",
+      chainId: 4153,
+      fetchImpl: async () =>
+        new Response("secret upstream text", { status: 403 }),
+    });
+    await expect(service.quote(body, "client")).rejects.toThrow(
+      "Socket is unavailable",
+    );
+  });
+});

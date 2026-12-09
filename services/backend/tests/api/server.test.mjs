@@ -52,6 +52,18 @@ describe("HTTP dispatch", () => {
     expect(notifications.status).toBe(401);
   });
 
+  test("bridge config and validation do not require a social session", async () => {
+    const configuration = await fetch(`${baseUrl}/v1/bridge/config`);
+    expect(configuration.status).toBe(200);
+    const body = await configuration.json();
+    expect(body.destinationChainId).toBe(4153);
+    expect(body).not.toHaveProperty("apiKey");
+    const invalid = await fetch(`${baseUrl}/v1/bridge/quote`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceChainId: 1 }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
   test("preflight retains allowed methods and active wallet header", async () => {
     const response = await fetch(`${baseUrl}/v1/me`, { method: "OPTIONS" });
     expect(response.status).toBe(204);

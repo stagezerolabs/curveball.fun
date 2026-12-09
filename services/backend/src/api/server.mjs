@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { handleBridge } from "./features/bridge/controller.mjs";
 import { pool } from "../platform/db.mjs";
 import { config } from "../platform/config.mjs";
 import { ACTIVE_WALLET_HEADER } from "./auth/walletAuth.mjs";
@@ -49,6 +50,7 @@ export function registerSocialRoutes(app, { subscribe } = {}) {
       }
 
       if (await handleWalletAuth(request, response, url)) return;
+      if (await handleBridge(request, response, url)) return;
       const viewer = await viewerFor(request);
       if (await handleRns(request, response, url, viewer)) return;
       if (await handleSocial(request, response, url, viewer)) return;
@@ -72,7 +74,9 @@ export function registerSocialRoutes(app, { subscribe } = {}) {
         {
           error:
             status >= 500
-              ? "The social service could not complete this request."
+              ? url.pathname.startsWith("/v1/bridge/")
+                ? "The bridge service could not complete this request. Try again shortly."
+                : "The social service could not complete this request."
               : error.message,
         },
         error.retryAfter ? { "Retry-After": String(error.retryAfter) } : {},

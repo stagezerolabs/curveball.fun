@@ -17,6 +17,7 @@ const routes: Route[] = [
     path: "/notifications",
     title: "Notifications — Curveball",
   },
+  { id: "bridge", path: "/bridge", title: "Bridge to RISE — Curveball" },
   { id: "stats", path: "/stats", title: "Protocol stats — Curveball" },
   { id: "docs", path: "/docs", title: "Docs — Curveball" },
   { id: "docsPage", path: "/docs/:slug", title: "Docs — Curveball" },

@@ -251,7 +251,7 @@ export function TradePanel({
     chainId: activeChainId,
     query: { enabled: Boolean(balanceOf && address), refetchInterval: 15_000 }, // indexer-backed app: 5s RPC polling is churn, not freshness
   });
-  const { data: nativeBalance } = useBalance({ address });
+  const { data: nativeBalance } = useBalance({ address, chainId: activeChainId });
 
   useEffect(() => {
     if (stablecoinSelected) return;
@@ -605,6 +605,7 @@ export function TradePanel({
           amount={amount}
           wethBalance={assetBalance}
           nativeBalance={nativeBalance?.value}
+          showBridge={activeChainId === 4153}
         />
       )}
       <div className="trade-summary" aria-live="polite">

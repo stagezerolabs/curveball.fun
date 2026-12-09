@@ -113,10 +113,12 @@ function WalletNavButton({
   address,
   navigate,
   dashboardActive = false,
+  bridgeActive = false,
 }: {
   address?: Address;
   navigate: Navigate;
   dashboardActive?: boolean;
+  bridgeActive?: boolean;
 }) {
   const { ready, authenticated, login } = useWalletAuth();
   const { chainId } = useAccount();
@@ -124,7 +126,9 @@ function WalletNavButton({
   const { label: traderLabel } = useTraderName(address);
 
   const wrongNetwork =
-    authenticated && Boolean(address && chainId && chainId !== activeChainId);
+    authenticated &&
+    !bridgeActive &&
+    Boolean(address && chainId && chainId !== activeChainId);
   const walletLabel = authenticated && address ? traderLabel : "Connect wallet";
   const label = (
     <span className="wallet-pill-label">
@@ -356,6 +360,16 @@ export function Header({
       >
         Dashboard
       </AppLink>
+      {activeChainId === 4153 && (
+        <AppLink
+          className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
+          route="bridge"
+          navigate={go}
+          aria-current={routeId === "bridge" ? "page" : undefined}
+        >
+          Bridge
+        </AppLink>
+      )}
       {isAdmin && (
         <AppLink
           className={`nav-link ${adminClass}`}
@@ -440,6 +454,16 @@ export function Header({
           >
             Pulse
           </AppLink>
+          {activeChainId === 4153 && (
+            <AppLink
+              className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
+              route="bridge"
+              navigate={go}
+              aria-current={routeId === "bridge" ? "page" : undefined}
+            >
+              Bridge
+            </AppLink>
+          )}
           {isAdmin && (
             <AppLink
               className={`nav-link ${adminClass}`}
@@ -466,6 +490,7 @@ export function Header({
             address={address}
             navigate={go}
             dashboardActive={Boolean(dashboardClass)}
+            bridgeActive={routeId === "bridge"}
           />
         </div>
         <button

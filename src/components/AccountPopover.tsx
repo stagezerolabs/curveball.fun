@@ -86,6 +86,17 @@ export function AccountPopover({
             />
 
             <nav className="account-popover-links" aria-label="Account">
+              {activeChainId === 4153 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate("bridge");
+                  }}
+                >
+                  Bridge to RISE
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

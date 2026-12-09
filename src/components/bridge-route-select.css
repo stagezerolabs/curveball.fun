@@ -1,0 +1,29 @@
+.bridge-route-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+}
+.bridge-route-copy { display: grid; gap: 5px; min-width: 0; flex: 1; }
+.bridge-route-provider { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 500; }
+.bridge-route-provider > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bridge-route-badge { flex-shrink: 0; padding: 3px 6px; border-radius: 5px; font-size: 9px; font-weight: 400; background: color-mix(in srgb, var(--lime-ink) 9%, var(--panel)); color: var(--lime-ink); }
+.bridge-route-amount { font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
+.bridge-route-chevron { display: flex; flex-shrink: 0; color: var(--muted); }
+.bridge-route-trigger[data-popup-open] .bridge-route-chevron { transform: rotate(180deg); }
+.bridge-route-positioner { z-index: 110; width: var(--anchor-width); max-width: calc(100vw - 32px); outline: none; }
+.bridge-route-menu { padding: 5px; max-height: min(var(--available-height), 280px); overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24); }
+.bridge-route-option { display: flex; align-items: center; gap: 10px; padding: 11px 9px; border-radius: 8px; cursor: pointer; outline: none; }
+.bridge-route-option > span:first-child { min-width: 0; flex: 1; }
+.bridge-route-option[data-highlighted] { background: var(--surface); }
+.bridge-route-option[data-selected] { background: color-mix(in srgb, var(--lime-ink) 5%, var(--panel)); }
+.bridge-route-check { display: flex; flex-shrink: 0; margin-left: auto; color: var(--lime-ink); }
+.bridge-route-option:focus-visible { outline: 2px solid var(--lime-ink); outline-offset: -2px; }
