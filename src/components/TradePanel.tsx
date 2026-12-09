@@ -335,10 +335,14 @@ export function TradePanel({
     setAmount(formatUnits(portion, paymentDecimals));
   }
 
-  function openReview(quote: StablecoinBuyQuote) {
+  async function openReview(quote: StablecoinBuyQuote) {
+    setActionError("");
+    if (stablecoinStepFlow && !stablecoinStepFlow.pendingHash) {
+      await refreshStablecoinSteps(token);
+      quote = useStore.getState().stablecoinStepFlow?.quote ?? quote;
+    }
     setReviewQuote(quote);
     setReviewComplete(false);
-    setActionError("");
     setTradeReviewOpen(true);
   }
   async function submitTrade() {
@@ -370,13 +374,6 @@ export function TradePanel({
     void queryClient.invalidateQueries({ queryKey: ["readContract"] });
     void queryClient.invalidateQueries({ queryKey: ["balance"] });
     void queryClient.invalidateQueries({ queryKey: ["stablecoin-buy-quote"] });
-  }
-  async function refreshReview() {
-    if (stablecoinStepFlow) await refreshStablecoinSteps(token);
-    else {
-      const result = await stable.refresh();
-      if (result.data) setReviewQuote(result.data);
-    }
   }
 
   return (
@@ -741,7 +738,6 @@ export function TradePanel({
         message={tradeMessage}
         batchPending={Boolean(pendingStablecoinBuy)}
         onConfirm={confirmReview}
-        onRefresh={refreshReview}
         onCancel={() => {
           cancelStablecoinSteps();
           setTradeReviewOpen(false);

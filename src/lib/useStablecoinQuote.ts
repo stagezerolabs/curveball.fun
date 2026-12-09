@@ -97,6 +97,5 @@ export function useStablecoinQuote({
     walletStatus,
     loading: quote.isFetching || (amountIn > 0n && debouncedAmount !== amount),
     error: amountError || (quote.error ? readableError(quote.error) : ""),
-    refresh: quote.refetch,
   };
 }
