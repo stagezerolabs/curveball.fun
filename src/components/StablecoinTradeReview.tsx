@@ -63,14 +63,6 @@ export function StablecoinTradeReview({
   const secondActive = pending && swapped;
   const receivedWeth =
     flow && "receivedWeth" in flow ? flow.receivedWeth : quote?.quotedWeth;
-  const swapRate = quote
-    ? Number(formatEther(quote.quotedWeth)) /
-      Number(formatUnits(quote.amountIn, 6))
-    : 0;
-  const curveRate = quote
-    ? Number(formatEther(quote.quotedTokens)) /
-      Number(formatEther(quote.wethBudget))
-    : 0;
   const phaseText =
     flow?.stage === "approve-stable"
       ? phase === "approveConfirming"
@@ -104,7 +96,29 @@ export function StablecoinTradeReview({
           <Dialog.Title>
             {complete ? "Purchase complete" : "Review purchase"}
           </Dialog.Title>
-          <Dialog.Description>
+          <Dialog.Close
+            className="trade-review-close"
+            aria-label="Close review"
+            disabled={pending}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="m5 5 10 10M15 5 5 15"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </Dialog.Close>
+          <Dialog.Description
+            className={complete ? undefined : "visually-hidden"}
+          >
             {complete
               ? message
               : atomic && !flow
@@ -123,7 +137,9 @@ export function StablecoinTradeReview({
                     {swapped ? "✓" : "1"}
                   </span>
                   <div>
-                    <strong>Swap USDC.e to WETH</strong>
+                    <strong>
+                      Swap <span className="trade-review-venue">Icarus</span>
+                    </strong>
                     <div className="trade-review-amounts">
                       <span>{formatUnits(quote.amountIn, 6)} USDC.e</span>
                       <TradeArrow />
@@ -134,9 +150,6 @@ export function StablecoinTradeReview({
                         WETH
                       </span>
                     </div>
-                    <small>
-                      1 USDC.e ≈ {formatTradeAmount(swapRate)} WETH · Icarus
-                    </small>
                     {swapped ? (
                       <small className="trade-review-status">
                         Swap confirmed
@@ -159,7 +172,10 @@ export function StablecoinTradeReview({
                     {complete ? "✓" : "2"}
                   </span>
                   <div>
-                    <strong>Buy {symbol}</strong>
+                    <strong>
+                      Buy {symbol}{" "}
+                      <span className="trade-review-venue">Curve</span>
+                    </strong>
                     <div className="trade-review-amounts">
                       <span>
                         Up to{" "}
@@ -176,9 +192,6 @@ export function StablecoinTradeReview({
                         {symbol}
                       </span>
                     </div>
-                    <small>
-                      1 WETH ≈ {formatTradeAmount(curveRate)} {symbol} · Curve
-                    </small>
                     {complete ? (
                       <small className="trade-review-status">
                         Purchase confirmed
@@ -203,26 +216,22 @@ export function StablecoinTradeReview({
                     {symbol}
                   </strong>
                 </div>
-                <div>
-                  <span>WETH left in wallet (est.)</span>
-                  <strong>
-                    {formatTradeAmount(
-                      Number(formatEther(quote.quotedWethRemainder)),
-                    )}
-                  </strong>
-                </div>
               </div>
             </>
           )}
-          {!complete && (
-            <p className="trade-review-note">
-              {swapped
-                ? "The swap is complete. Continuing uses its WETH without swapping USDC.e again."
-                : atomic && !flow
-                  ? "Your wallet combines both steps in one transaction."
-                  : "These are separate transactions. If the purchase stops after the swap, the WETH stays in your wallet."}
-            </p>
-          )}
+          {!complete &&
+            (swapped ||
+              (!atomic && !flow) ||
+              (quote &&
+                quote.quotedWethRemainder * 100n > quote.quotedWeth)) && (
+              <p className="trade-review-note">
+                {swapped
+                  ? "Swap confirmed. Continue with the WETH received."
+                  : quote && quote.quotedWethRemainder * 100n > quote.quotedWeth
+                    ? `About ${formatTradeAmount(Number(formatEther(quote.quotedWethRemainder)))} WETH will stay in your wallet.`
+                    : "Swap and buy confirm separately."}
+              </p>
+            )}
           {error && !complete && (
             <p className="trade-review-error" role="alert">
               {error}
@@ -246,18 +255,17 @@ export function StablecoinTradeReview({
             {!pending && !complete && !flow?.pendingHash && !batchPending && (
               <button
                 type="button"
-                className="trade-payment-modal-cancel"
+                className="trade-review-refresh"
                 onClick={onRefresh}
               >
                 Refresh rates
               </button>
             )}
-            <Dialog.Close
-              disabled={pending}
-              className="trade-payment-modal-cancel"
-            >
-              {complete ? "Done" : "Close"}
-            </Dialog.Close>
+            {complete && (
+              <Dialog.Close className="trade-payment-modal-primary">
+                Done
+              </Dialog.Close>
+            )}
             {!complete && (
               <button
                 type="button"
