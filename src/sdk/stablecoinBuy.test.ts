@@ -16,6 +16,7 @@ import {
   createStablecoinBuySdk,
   PendingStablecoinBuyError,
   stablecoinRouterAbi,
+  supportsAtomicBuy,
   type StablecoinRoute,
 } from "./stablecoinBuy";
 
@@ -188,6 +189,13 @@ test("quotes in six-decimal stablecoin units and reserves WETH conversion slippa
   expect(Object.isFrozen(quote)).toBe(true);
 });
 
+test("accepts atomic-ready wallets while rejecting wallets without atomic guarantees", () => {
+  expect(supportsAtomicBuy("ready")).toBe(true);
+  expect(supportsAtomicBuy("supported")).toBe(true);
+  expect(supportsAtomicBuy("unsupported")).toBe(false);
+  expect(supportsAtomicBuy(undefined)).toBe(false);
+});
+
 test("builds a wallet-directed swap, capped buy, and allowance cleanup", async () => {
   const f = fixture();
   const quote = await f.quote();
@@ -319,6 +327,26 @@ test("preserves the submitted batch ID on timeout and does not resubmit", async 
     if (error instanceof PendingStablecoinBuyError)
       expect(error.batchId).toBe("batch-1");
   }
+  expect(f.state.sends).toBe(1);
+});
+
+test("rechecks a submitted buy after timeout without sending another batch", async () => {
+  const f = fixture();
+  const quote = await f.quote();
+  const submitted: string[] = [];
+  const phases: string[] = [];
+  f.state.timeout = true;
+  await expect(
+    f.sdk.buy(quote, {
+      onSubmitted: (id) => submitted.push(id),
+      onProgress: (phase) => phases.push(phase),
+    }),
+  ).rejects.toBeInstanceOf(PendingStablecoinBuyError);
+  expect(submitted).toEqual(["batch-1"]);
+  expect(phases).toEqual(["preparing", "tradeWallet", "tradeConfirming"]);
+  f.state.timeout = false;
+  const confirmed = await f.sdk.confirmBuy(quote, submitted[0]);
+  expect(confirmed.hash).toBe(hash);
   expect(f.state.sends).toBe(1);
 });
 
