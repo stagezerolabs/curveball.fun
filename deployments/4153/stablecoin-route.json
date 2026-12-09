@@ -1,0 +1,14 @@
+{
+  "chainId": 4153,
+  "asset": "0xe436820ba0c69702c1d3e601d421c0ef38262739",
+  "symbol": "USDC.e",
+  "decimals": 6,
+  "weth": "0x4200000000000000000000000000000000000006",
+  "factory": "0xEe10C6a0f158bFEeef3d48Dc0D26130Cf6115615",
+  "router": "0x4015CF08a5b5d325C2F7989Af2Ac591625668A4C",
+  "routerCodeHash": "0xf0a390de0627c676e79c820b1b7154df93eae076731c25f7f4d3ab53a4cccfb1",
+  "pool": "0x226C39A8b9db958E6065c2911c267c2e26A4514A",
+  "verifiedAtBlock": "29203213",
+  "source": "https://icarus.finance/",
+  "verifiedRouterSource": "https://explorer.risechain.com/api/v2/smart-contracts/0x4015CF08a5b5d325C2F7989Af2Ac591625668A4C"
+}
