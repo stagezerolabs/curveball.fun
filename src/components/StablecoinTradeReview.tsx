@@ -39,7 +39,6 @@ export function StablecoinTradeReview({
   message,
   batchPending,
   onConfirm,
-  onRefresh,
   onCancel,
 }: {
   open: boolean;
@@ -55,7 +54,6 @@ export function StablecoinTradeReview({
   message: string;
   batchPending: boolean;
   onConfirm: () => void;
-  onRefresh: () => void;
   onCancel: () => void;
 }) {
   const swapped = complete || Boolean(flow && "receivedWeth" in flow);
@@ -250,15 +248,6 @@ export function StablecoinTradeReview({
                 onClick={onCancel}
               >
                 {swapped ? "Keep WETH" : "Cancel purchase"}
-              </button>
-            )}
-            {!pending && !complete && !flow?.pendingHash && !batchPending && (
-              <button
-                type="button"
-                className="trade-review-refresh"
-                onClick={onRefresh}
-              >
-                Refresh rates
               </button>
             )}
             {complete && (
