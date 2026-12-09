@@ -272,6 +272,20 @@ export function StablecoinTradeReview({
               </button>
             )}
           </div>
+          <div className="trade-powered-by trade-review-attribution">
+            <span>Powered by</span>
+            <a
+              href="https://icarus.finance/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Visit Icarus Finance (opens in a new tab)"
+            >
+              <span className="trade-powered-mark" aria-hidden="true">
+                <img src="/icarus-mark.svg" alt="" />
+              </span>
+              <strong>Icarus</strong>
+            </a>
+          </div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
