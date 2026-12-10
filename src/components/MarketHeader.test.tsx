@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Token } from "../types";
 import { MarketHeader } from "./MarketHeader";
+const navigate = () => {};
 
 const token: Token = {
   address: "0x65014eDD6ea4A53152780742360Fb4685Abab689",
@@ -17,7 +18,11 @@ const token: Token = {
 };
 
 test("headline progress is total deposits toward the WETH target", () => {
-  const html = renderToStaticMarkup(<MarketHeader token={token} />);
+  const html = renderToStaticMarkup(<MarketHeader token={token} navigate={navigate} />);
+  expect(html).toContain("$CURVE");
+  expect(html).toContain("CA");
+  expect(html).toContain("Copy token contract address");
+  expect(html).toContain("by");
   expect(html).toContain("Total deposits");
   expect(html).toContain("0.7584 / 4 WETH to graduation");
   expect(html).toContain('value="18.96"');
@@ -29,6 +34,7 @@ test("a graduated market keeps market cap and replaces deposits with Icarus pric
   const html = renderToStaticMarkup(
     <MarketHeader
       token={{ ...token, graduated: true, lifecycle: "graduated", price: 999 }}
+      navigate={navigate}
       poolPrice={0}
     />,
   );
@@ -42,7 +48,7 @@ test("a graduated market keeps market cap and replaces deposits with Icarus pric
 
 test("a graduated market without a pool price does not show the old curve price", () => {
   const html = renderToStaticMarkup(
-    <MarketHeader token={{ ...token, graduated: true, lifecycle: "graduated", price: 999 }} />,
+    <MarketHeader token={{ ...token, graduated: true, lifecycle: "graduated", price: 999 }} navigate={navigate} />,
   );
   expect(html).toContain("Token price");
   expect(html).toContain("—");

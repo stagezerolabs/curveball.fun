@@ -1,7 +1,8 @@
 import { isAddress, zeroAddress } from "viem";
 
 export const NATIVE_TOKEN = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
-export const SOURCE_CHAINS = [8453, 42161];
+export const SOURCE_CHAINS = [8453, 42161, 1, 4153];
+const destinationFor = (source) => (source === 4153 ? 1 : 4153);
 const TARGETS = new Set([
   "0x50c4e75a512f2a14a7b304787adf79c4531a5909",
   "0x50cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a",
@@ -40,15 +41,17 @@ export function parseQuoteRequest(body) {
   if (
     !body ||
     !SOURCE_CHAINS.includes(body.sourceChainId) ||
+    body.destinationChainId !== destinationFor(body.sourceChainId) ||
     !address(body.address) ||
     !positive(body.amount)
   )
     throw fail(
-      "Choose Base or Arbitrum, a valid wallet, and a positive ETH amount.",
+      "Choose a supported bridge direction, a valid wallet, and a positive ETH amount.",
     );
   // Slippage is fixed to 0.5% for this native ETH funding flow.
   return {
     sourceChainId: body.sourceChainId,
+    destinationChainId: body.destinationChainId,
     address: body.address.toLowerCase(),
     amount: body.amount,
   };
@@ -59,7 +62,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
   if (
     !data ||
     data.originChainId !== request.sourceChainId ||
-    data.destinationChainId !== 4153 ||
+    data.destinationChainId !== request.destinationChainId ||
     !same(data.userAddress, request.address) ||
     !same(data.receiverAddress, request.address) ||
     !native(data.input?.token, request.sourceChainId) ||
@@ -88,7 +91,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       typeof tx.data !== "string" ||
       !/^0x(?:[0-9a-fA-F]{2}){4,100000}$/.test(tx.data) ||
       tx.value !== request.amount ||
-      !native(route.output?.token, 4153) ||
+      !native(route.output?.token, request.destinationChainId) ||
       !positive(route.output.amount) ||
       !positive(route.output.minAmountOut) ||
       BigInt(route.output.minAmountOut) > BigInt(route.output.amount) ||
@@ -121,7 +124,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       quoteId: route.quoteId,
       expiresAt: route.expiresAt,
       sourceChainId: request.sourceChainId,
-      destinationChainId: 4153,
+      destinationChainId: request.destinationChainId,
       address: request.address,
       inputAmount: request.amount,
       outputAmount: route.output.amount,
@@ -152,7 +155,7 @@ export function normalizeStatus(payload, quoteId) {
     !data ||
     !same(data.quoteId, quoteId) ||
     !SOURCE_CHAINS.includes(data.origin?.chainId) ||
-    data.destination?.chainId !== 4153 ||
+    data.destination?.chainId !== destinationFor(data.origin?.chainId) ||
     !address(data.origin?.userAddress) ||
     !same(data.destination?.receiverAddress, data.origin.userAddress)
   )
@@ -162,6 +165,7 @@ export function normalizeStatus(payload, quoteId) {
   return {
     quoteId,
     sourceChainId: data.origin.chainId,
+    destinationChainId: data.destination.chainId,
     address: data.origin.userAddress.toLowerCase(),
     status: STATES.has(data.status) ? data.status : "UNKNOWN",
     sourceHash: hash(data.origin.txHash),
@@ -262,6 +266,7 @@ export function createBridgeService({
       mode: enabled ? mode : "off",
       sourceChainIds: SOURCE_CHAINS,
       destinationChainId: 4153,
+      destinationChainIds: [4153, 1],
     }),
     async quote(body, client) {
       limit(client, "quote");
@@ -269,7 +274,7 @@ export function createBridgeService({
       const payload = await upstream("quote", {
         userOps: "tx",
         originChainId: String(request.sourceChainId),
-        destinationChainId: "4153",
+        destinationChainId: String(request.destinationChainId),
         inputToken: NATIVE_TOKEN,
         outputToken: NATIVE_TOKEN,
         inputAmount: request.amount,

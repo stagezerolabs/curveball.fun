@@ -8,7 +8,7 @@ import {
   waitForTransactionReceipt,
   getTransactionReceipt,
 } from "wagmi/actions";
-import { curveLaunchpadAbi, erc20Abi } from "./contracts";
+import { curveLaunchpadAbi, erc20Abi, icarusSwapAdapterAbi } from "./contracts";
 import {
   applySlippage,
   createDeadline,
@@ -55,6 +55,29 @@ export function createStablecoinStepSdk(
 ) {
   const { route } = sdk;
   const { chainId, launchpad } = deployment;
+  function buySpender(quote: StablecoinBuyQuote) {
+    if (quote.venue === "pool") {
+      if (!deployment.swapAdapter) throw new Error("Icarus trading is not configured.");
+      return deployment.swapAdapter;
+    }
+    return launchpad;
+  }
+
+  async function previewBuy(quote: StablecoinBuyQuote) {
+    if (quote.venue === "pool") {
+      const tokensOut = await actions.readContract(config, {
+        address: buySpender(quote), abi: icarusSwapAdapterAbi,
+        functionName: "quoteExactIn",
+        args: [quote.token, true, quote.wethBudget], chainId,
+      });
+      return { tokensOut, spent: quote.wethBudget };
+    }
+    return actions.readContract(config, {
+      address: launchpad, abi: curveLaunchpadAbi,
+      functionName: "previewBuyFor",
+      args: [quote.token, quote.account, quote.wethBudget], chainId,
+    });
+  }
 
   async function run(
     initial: StablecoinStepFlow,
@@ -193,26 +216,14 @@ export function createStablecoinStepSdk(
                 functionName: "paused",
                 chainId,
               }),
-              actions.readContract(config, {
-                address: launchpad,
-                abi: curveLaunchpadAbi,
-                functionName: "previewBuyFor",
-                args: [
-                  flow.quote.token,
-                  flow.quote.account,
-                  flow.quote.wethBudget,
-                ],
-                chainId,
-              }),
+              previewBuy(flow.quote),
             ]);
-            if (paused || (market.state !== 1 && market.state !== 4))
+            if ((flow.quote.venue === "pool" ? market.state !== 3 : paused || (market.state !== 1 && market.state !== 4)))
               throw new Error(
-                "This curve is not open for buys. Your USDC.e has not been swapped.",
+                "This market is not open for buys. Your USDC.e has not been swapped.",
               );
             if (preview.tokensOut < flow.quote.minimumTokens)
-              throw new Error(
-                "The curve rate changed. Refresh the rates before swapping your USDC.e.",
-              );
+              throw new Error("The market rate changed. Refresh the rates before swapping your USDC.e.");
             const simulation = await actions.simulateContract(config, {
               ...(await wallet()),
               address: route.router,
@@ -279,7 +290,7 @@ export function createStablecoinStepSdk(
           break;
         }
         case "approve-weth": {
-          await approve(route.weth, launchpad, flow.quote.wethBudget);
+          await approve(route.weth, buySpender(flow.quote), flow.quote.wethBudget);
           if (!("receivedWeth" in flow))
             throw new Error("Missing confirmed swap output.");
           update({ ...flow, stage: "buy", pendingHash: null });
@@ -299,17 +310,15 @@ export function createStablecoinStepSdk(
               throw new Error(
                 "The WETH from this swap is no longer available in your wallet.",
               );
+            const poolBuy = flow.quote.venue === "pool";
             const simulation = await actions.simulateContract(config, {
               ...(await wallet()),
-              address: launchpad,
-              abi: curveLaunchpadAbi,
-              functionName: "buy",
-              args: [
-                flow.quote.token,
-                flow.quote.wethBudget,
-                flow.quote.minimumTokens,
-                createDeadline(Date.now(), deployment.deadlineSeconds),
-              ],
+              address: buySpender(flow.quote),
+              abi: poolBuy ? icarusSwapAdapterAbi : curveLaunchpadAbi,
+              functionName: poolBuy ? "swapExactIn" : "buy",
+              args: poolBuy
+                ? [flow.quote.token, true, flow.quote.wethBudget, flow.quote.minimumTokens, createDeadline(Date.now(), deployment.deadlineSeconds)]
+                : [flow.quote.token, flow.quote.wethBudget, flow.quote.minimumTokens, createDeadline(Date.now(), deployment.deadlineSeconds)],
             });
             onProgress?.("tradeWallet");
             hash = await actions.writeContract(config, {
@@ -320,12 +329,13 @@ export function createStablecoinStepSdk(
           }
           onProgress?.("tradeConfirming");
           const receipt = await confirm(hash);
+          const poolBuy = flow.quote.venue === "pool";
           for (const log of receipt.logs) {
-            if (getAddress(log.address) !== getAddress(launchpad)) continue;
+            if (getAddress(log.address) !== getAddress(buySpender(flow.quote))) continue;
             try {
               const event = decodeEventLog({
-                abi: curveLaunchpadAbi,
-                eventName: "Trade",
+                abi: poolBuy ? icarusSwapAdapterAbi : curveLaunchpadAbi,
+                eventName: poolBuy ? "SwapExecuted" : "Trade",
                 data: log.data,
                 topics: log.topics,
                 strict: true,
@@ -334,9 +344,9 @@ export function createStablecoinStepSdk(
                 getAddress(event.args.token) === getAddress(flow.quote.token) &&
                 getAddress(event.args.trader) ===
                   getAddress(flow.quote.account) &&
-                event.args.isBuy
+                ("buy" in event.args ? event.args.buy : event.args.isBuy)
               ) {
-                return { hash, receipt, trade: event.args, quote: flow.quote };
+                return { hash, receipt, trade: { ...event.args, tokenAmount: "amountOut" in event.args ? event.args.amountOut : event.args.tokenAmount }, quote: flow.quote };
               }
             } catch {
               /* Only this buyer's Trade confirms completion. */
@@ -359,18 +369,13 @@ export function createStablecoinStepSdk(
         quote: await sdk.quoteBuy({
           token: flow.quote.token,
           amountIn: flow.quote.amountIn,
+          venue: flow.quote.venue,
         }),
       };
     }
-    const preview = await actions.readContract(config, {
-      address: launchpad,
-      abi: curveLaunchpadAbi,
-      functionName: "previewBuyFor",
-      args: [flow.quote.token, flow.quote.account, flow.quote.wethBudget],
-      chainId,
-    });
+    const preview = await previewBuy(flow.quote);
     if (preview.tokensOut <= 0n)
-      throw new Error("This curve cannot fill the remaining buy.");
+      throw new Error("This market cannot fill the remaining buy.");
     return {
       ...flow,
       quote: {

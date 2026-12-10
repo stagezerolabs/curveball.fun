@@ -28,6 +28,7 @@ export function parsePendingStablecoinBuy(
   )
     return null;
   return {
+    venue: "venue" in value && value.venue === "pool" ? "pool" : "curve",
     batchId: value.batchId,
     chainId: value.chainId,
     account: value.account,

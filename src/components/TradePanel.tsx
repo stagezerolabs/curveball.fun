@@ -124,11 +124,12 @@ export function TradePanel({
   const venue = tradeVenueForMarket(token);
   const poolMode = venue === "pool";
   const graduatedVenue = venue !== "curve";
-  const stablecoinAvailable = Boolean(stablecoinBuySdk) && venue === "curve";
+  const stablecoinAvailable = Boolean(stablecoinBuySdk) && (venue === "curve" || (venue === "pool" && Boolean(activeSwapAdapterAddress)));
   const stablecoinSelected = side === "buy" && payment === "usdc";
   const stable = useStablecoinQuote({
     token: token.address,
     amount,
+    venue: poolMode ? "pool" : "curve",
     enabled:
       stablecoinSelected &&
       stablecoinAvailable &&
@@ -222,7 +223,7 @@ export function TradePanel({
     !quoting &&
     quoteContext === tradeQuoteKey(token, side, amount);
   const canBuyNow = graduatedVenue
-    ? poolAvailability === "open" && poolQuoteReady
+    ? poolAvailability === "open" && (stablecoinSelected ? Boolean(stable.quote) : poolQuoteReady)
     : canBuy && walletCapacity !== 0n;
   const canSellNow = graduatedVenue
     ? poolAvailability === "open" && poolQuoteReady
@@ -351,7 +352,7 @@ export function TradePanel({
   async function submitTrade() {
     if (stablecoinSelected) {
       const quote = stablecoinStepFlow?.quote ?? stable.quote;
-      if (quote) openReview(quote);
+      if (quote) await openReview(quote);
     } else await trade(side, token);
   }
   async function confirmReview() {

@@ -27,6 +27,7 @@ export const icarusFactoryAbi = parseAbi([
 ]);
 
 export const icarusSwapAdapterAbi = parseAbi([
+  "event SwapExecuted(address indexed token, address indexed trader, address indexed pool, bool buy, uint256 amountIn, uint256 amountOut)",
   "function launchpad() view returns (address)",
   "function quoteToken() view returns (address)",
   "function icarusFactory() view returns (address)",

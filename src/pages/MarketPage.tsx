@@ -106,10 +106,10 @@ export function MarketPage({
           ...resolvedToken,
           bio: resolvedToken.bio || metadataDetails.bio,
           description: resolvedToken.description || metadataDetails.description,
-          website: resolvedToken.website || metadataDetails.website,
-          xUrl: resolvedToken.xUrl || metadataDetails.xUrl,
-          telegramUrl: resolvedToken.telegramUrl || metadataDetails.telegramUrl,
-          discordUrl: resolvedToken.discordUrl || metadataDetails.discordUrl,
+          website: resolvedToken.socialsEdited ? resolvedToken.website : resolvedToken.website || metadataDetails.website,
+          xUrl: resolvedToken.socialsEdited ? resolvedToken.xUrl : resolvedToken.xUrl || metadataDetails.xUrl,
+          telegramUrl: resolvedToken.socialsEdited ? resolvedToken.telegramUrl : resolvedToken.telegramUrl || metadataDetails.telegramUrl,
+          discordUrl: resolvedToken.socialsEdited ? resolvedToken.discordUrl : resolvedToken.discordUrl || metadataDetails.discordUrl,
         }
       : resolvedToken;
   const poolPrice = useGraduatedPoolPrice(resolvedToken);
@@ -255,6 +255,7 @@ export function MarketPage({
     <main className="market-page wrap">
       <MarketHeader
         token={displayedToken ?? resolvedToken}
+        navigate={navigate}
         marketCapChange={marketCapChange}
         activityStats={activityStats[key]}
         poolPrice={poolPrice}
@@ -286,7 +287,6 @@ export function MarketPage({
 
       <MarketAbout
         token={displayedToken ?? resolvedToken}
-        navigate={navigate}
       />
 
       {error && (

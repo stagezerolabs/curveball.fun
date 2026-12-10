@@ -17,7 +17,7 @@ export const stablecoinBuySdk =
 export function stablecoinSdkForMarket(factory?: Address | null) {
   factoryForToken(factory);
   if (!stablecoinBuySdk)
-    throw new Error("Stablecoin buys are available on RISE mainnet curves.");
+    throw new Error("Stablecoin buys are available on RISE mainnet markets.");
   return stablecoinBuySdk;
 }
 

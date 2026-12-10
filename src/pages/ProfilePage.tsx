@@ -7,6 +7,7 @@ import type { Address } from "viem";
 import { useStore } from "../app/useStore.js";
 import { AppLink } from "../components/Navigation";
 import { LaunchGallery, LaunchSummary } from "../components/LaunchGallery";
+import { LaunchSocialEditor } from "../components/LaunchSocialEditor";
 import { TraderProfileSkeleton } from "../components/TraderProfileSkeleton";
 import type { CreatorTokenClient } from "../creatorTokens";
 import { fetchCreatorMarkets } from "../markets/api";
@@ -172,7 +173,10 @@ function CreatorLaunchDashboard({
             </p>
           )}
           {selectedToken ? (
-            <LaunchSummary token={selectedToken} />
+            <>
+              <LaunchSummary token={selectedToken} />
+              <LaunchSocialEditor key={selectedToken.address} token={selectedToken} />
+            </>
           ) : null}
         </>
       )}

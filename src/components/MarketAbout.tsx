@@ -1,27 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatEther } from "viem";
-import { formatAddress } from "../lib/format.js";
 import { tokenDescription } from "../lib/tokenMetadata";
-import { activeExplorerUrl } from "../lib/web3";
-import { TraderName } from "../social/TraderIdentity";
-import type { Navigate, Token } from "../types";
-
-function AddressValue({ address }: { address: string }) {
-  return (
-    <a
-      className="market-about-address"
-      href={`${activeExplorerUrl}/address/${address}`}
-      target="_blank"
-      rel="noreferrer"
-      title={address}
-    >
-      <span>{formatAddress(address)}</span>
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M11 4h5v5M16 4l-8 8M15 12v3.5A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5H8" />
-      </svg>
-    </a>
-  );
-}
+import type { Token } from "../types";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -41,10 +21,8 @@ function formatSupply(supply?: string | null) {
 
 export function MarketAbout({
   token,
-  navigate,
 }: {
   token: Token;
-  navigate: Navigate;
 }) {
   const [metadataDescription, setMetadataDescription] = useState<string | null>(
     null,
@@ -80,11 +58,6 @@ export function MarketAbout({
       {token.bio && <p className="market-about-bio">{token.bio}</p>}
       {description && <p>{description}</p>}
       <dl className="market-about-facts">
-        {token.pool && (
-          <Fact label="Pool">
-            <AddressValue address={token.pool} />
-          </Fact>
-        )}
         <Fact label="Supply">
           {formatSupply(token.supply)} {token.symbol}
         </Fact>
@@ -97,22 +70,6 @@ export function MarketAbout({
               : "On the curve"}
         </Fact>
       </dl>
-      <details className="market-about-chain">
-        <summary>On chain</summary>
-        <dl className="market-about-facts">
-          <Fact label="Token contract">
-            <AddressValue address={token.address} />
-          </Fact>
-          {token.factory && (
-            <Fact label="Launchpad">
-              <AddressValue address={token.factory} />
-            </Fact>
-          )}
-          <Fact label="Creator">
-            <TraderName address={token.creator} navigate={navigate} />
-          </Fact>
-        </dl>
-      </details>
     </section>
   );
 }

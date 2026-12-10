@@ -172,7 +172,7 @@ export function StablecoinTradeReview({
                   <div>
                     <strong>
                       Buy {symbol}{" "}
-                      <span className="trade-review-venue">Curve</span>
+                      <span className="trade-review-venue">{quote.venue === "pool" ? "Icarus" : "Curve"}</span>
                     </strong>
                     <div className="trade-review-amounts">
                       <span>

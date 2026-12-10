@@ -78,6 +78,9 @@ services:
     environment:
       <<: *local-db
       PINATA_JWT: ${PINATA_JWT:-}
+      SOCKET_MODE: ${SOCKET_MODE:-public}
+      SOCKET_API_KEY: ${SOCKET_API_KEY:-}
+      SOCKET_AFFILIATE_ID: ${SOCKET_AFFILIATE_ID:-}
       # strict (default) or preview: relaxed product-validation leaderboard rules.
       LEADERBOARD_RULES_PROFILE: ${LEADERBOARD_RULES_PROFILE:-strict}
     command:

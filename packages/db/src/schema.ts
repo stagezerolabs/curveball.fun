@@ -235,6 +235,20 @@ export const markets = curveball.table(
   ],
 );
 
+export const marketSocials = curveball.table(
+  "market_socials",
+  {
+    chainId: chainId(),
+    tokenAddress: text("token_address").notNull(),
+    website: text("website").notNull().default(""),
+    xUrl: text("x_url").notNull().default(""),
+    telegramUrl: text("telegram_url").notNull().default(""),
+    discordUrl: text("discord_url").notNull().default(""),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.chainId, table.tokenAddress] })],
+);
+
 export const trades = curveball.table(
   "trades",
   {

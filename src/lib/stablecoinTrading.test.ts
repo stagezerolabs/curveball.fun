@@ -26,7 +26,11 @@ test("pending buys restore the submitted identity without payment amounts or pri
   };
   expect(
     parsePendingStablecoinBuy(JSON.parse(JSON.stringify(pending))),
-  ).toEqual(pending);
+  ).toEqual({ ...pending, venue: "curve" });
+  expect(parsePendingStablecoinBuy({ ...pending, venue: "pool" })).toEqual({
+    ...pending,
+    venue: "pool",
+  });
   expect(
     parsePendingStablecoinBuy({ ...pending, account: "invalid" }),
   ).toBeNull();

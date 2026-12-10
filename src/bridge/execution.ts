@@ -37,7 +37,7 @@ export async function executeTransfer(
   let wallet = await actions.wallet();
   if (wallet.connectorId === "com.risechain.wallet")
     throw new Error(
-      "Use a Base or Arbitrum wallet to bridge. RISE Wallet source-chain signing is not verified.",
+      "Use a wallet that supports the source network. RISE Wallet bridge signing has not been verified.",
     );
   if (wallet.address.toLowerCase() !== route.address.toLowerCase())
     throw new Error("Your wallet changed. Request a new quote.");
@@ -62,7 +62,7 @@ export async function executeTransfer(
     quoteId: route.quoteId,
     address: route.address,
     sourceChainId: route.sourceChainId,
-    destinationChainId: 4153,
+    destinationChainId: route.destinationChainId,
     inputAmount: route.inputAmount,
     createdAt: Date.now(),
     sourceHash: null,

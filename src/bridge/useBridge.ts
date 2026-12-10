@@ -13,6 +13,7 @@ import { activeChainId, wagmiConfig } from "../lib/web3";
 import { fetchBridgeConfig, fetchRoutes, fetchTransferStatus } from "./api";
 import {
   assertRouteCurrent,
+  destinationFor,
   ethAmount,
   transferFinished,
   type BridgeRoute,
@@ -57,7 +58,8 @@ export function useBridge() {
       const result = await fetchTransferStatus(pending.quoteId, signal);
       if (
         result.address.toLowerCase() !== pending.address.toLowerCase() ||
-        result.sourceChainId !== pending.sourceChainId
+        result.sourceChainId !== pending.sourceChainId ||
+        result.destinationChainId !== pending.destinationChainId
       )
         throw new Error("The bridge status does not match the saved transfer.");
       return result;
@@ -131,7 +133,7 @@ export function useBridge() {
     setRoutes([]);
     try {
       const result = await fetchRoutes(
-        { sourceChainId: source, address, amount: value.toString() },
+        { sourceChainId: source, destinationChainId: destinationFor(source), address, amount: value.toString() },
         controller.signal,
       );
       if (controller.signal.aborted) return;

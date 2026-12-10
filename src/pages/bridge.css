@@ -85,6 +85,7 @@
 }
 .bridge-network-base { background: #0052ff; color: #fff; }
 .bridge-network-arbitrum { background: #213147; color: #9dcced; }
+.bridge-network-ethereum { background: #e5e7ee; color: #333; }
 .bridge-network-rise { background: var(--lime); color: #10170f; }
 .bridge-asset-copy {
   display: grid;
@@ -147,6 +148,8 @@
   background: var(--raise);
   color: var(--muted);
 }
+.bridge-direction:not(:disabled) { cursor: pointer; }
+.bridge-direction:not(:disabled):hover { color: var(--ink); background: var(--surface); }
 .bridge-recipient {
   display: flex;
   justify-content: space-between;

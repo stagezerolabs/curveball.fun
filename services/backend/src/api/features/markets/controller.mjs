@@ -1,5 +1,8 @@
 import { addressParam } from "../../transport/params.mjs";
 import { send } from "../../transport/http.mjs";
+import { readJson } from "../../transport/http.mjs";
+import { requireWallet } from "../../auth/auth.mjs";
+import { limitSocialWrite } from "../../transport/rateLimit.mjs";
 import {
   markets,
   market,
@@ -8,6 +11,7 @@ import {
   marketTrades,
   marketCandles,
   marketHolders,
+  updateMarketSocials,
 } from "./service.mjs";
 
 export async function handleMarkets(request, response, url, viewer) {
@@ -70,6 +74,23 @@ export async function handleMarkets(request, response, url, viewer) {
   const marketMatch = url.pathname.match(
     /^\/v1\/markets\/(0x[a-fA-F0-9]{40})$/,
   );
+  const marketSocialsMatch = url.pathname.match(
+    /^\/v1\/markets\/(0x[a-fA-F0-9]{40})\/socials$/,
+  );
+  if (request.method === "PATCH" && marketSocialsMatch) {
+    const creator = await requireWallet(request);
+    limitSocialWrite(request, creator);
+    return send(
+      request,
+      response,
+      200,
+      await updateMarketSocials(
+        addressParam(marketSocialsMatch[1]),
+        creator,
+        await readJson(request),
+      ),
+    );
+  }
   if (request.method === "GET" && marketMatch) {
     return send(
       request,

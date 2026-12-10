@@ -11,10 +11,12 @@ export function useStablecoinQuote({
   token,
   amount,
   enabled,
+  venue = "curve",
 }: {
   token: Address;
   amount: string;
   enabled: boolean;
+  venue?: "curve" | "pool";
 }) {
   const { address, chainId, connector } = useAccount();
   const [debouncedAmount, setDebouncedAmount] = useState(amount);
@@ -51,11 +53,12 @@ export function useStablecoinQuote({
       connector?.uid,
       token,
       amount,
+      venue,
     ],
     queryFn: async () => {
       if (!stablecoinBuySdk)
         throw new Error("Stablecoin buys are unavailable on this network.");
-      const result = await stablecoinBuySdk.quoteBuy({ token, amountIn });
+      const result = await stablecoinBuySdk.quoteBuy({ token, amountIn, venue });
       if (result.account.toLowerCase() !== address?.toLowerCase())
         throw new Error("Your wallet changed. Refresh the quote.");
       return result;
