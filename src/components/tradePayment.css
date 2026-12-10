@@ -1,0 +1,277 @@
+.trade-panel .payment-currency-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.payment-currency-trigger:hover:not(:disabled),
+.payment-currency-trigger[data-popup-open] {
+  background: var(--raise);
+}
+.payment-currency-trigger:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.payment-currency-chevron {
+  display: inline-flex;
+  color: var(--muted);
+  transition: transform 120ms ease;
+}
+.payment-currency-trigger[data-popup-open] .payment-currency-chevron {
+  transform: rotate(180deg);
+}
+.payment-currency-positioner {
+  z-index: 100;
+}
+.payment-currency-menu {
+  width: 190px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raise);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 20%);
+  padding: 6px;
+  outline: none;
+}
+.payment-currency-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.payment-currency-option[data-highlighted] {
+  background: var(--surface);
+}
+.payment-currency-option[data-selected] {
+  background: color-mix(in srgb, var(--market-up) 12%, transparent);
+}
+.payment-currency-option[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.payment-currency-check {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--market-up);
+}
+.trade-panel .amount-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.trade-payment-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 50%);
+  z-index: 1100;
+}
+.trade-payment-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px));
+  box-sizing: border-box;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+  z-index: 1101;
+}
+.trade-payment-modal h2 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+.trade-payment-modal p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.trade-payment-modal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+.trade-payment-modal-actions button {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.trade-payment-modal-cancel {
+  background: var(--surface);
+  color: var(--ink);
+}
+.trade-payment-modal-primary {
+  background: var(--market-up);
+  color: var(--paper);
+}
+.stablecoin-trade-review {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.stablecoin-trade-review h2 {
+  padding-right: 28px;
+}
+.stablecoin-trade-review .trade-review-attribution {
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.trade-review-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.trade-review-close:hover {
+  color: var(--ink);
+}
+.trade-review-venue {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.trade-review-steps {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0 16px;
+  display: grid;
+  gap: 16px;
+}
+.trade-review-steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+}
+.trade-review-number {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.trade-review-steps li[data-status="complete"] .trade-review-number,
+.trade-review-steps li[data-status="active"] .trade-review-number {
+  background: var(--market-up);
+  color: var(--paper);
+}
+.trade-review-steps strong {
+  font-size: 14px;
+}
+.trade-review-amounts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.trade-review-steps small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.trade-review-totals {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 0;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.trade-review-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trade-review-totals span {
+  color: var(--muted);
+}
+.trade-review-totals strong {
+  text-align: right;
+}
+.trade-payment-modal .trade-review-note,
+.trade-payment-modal .trade-review-error,
+.trade-payment-modal .trade-review-status {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.trade-payment-modal .trade-review-error {
+  color: var(--orange-ink);
+}
+.trade-payment-modal .trade-review-status {
+  color: var(--market-up);
+}
+.trade-payment-modal-actions {
+  flex-wrap: wrap;
+}
+.trade-payment-modal-actions button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.stablecoin-payment-details,
+.stablecoin-pending {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stablecoin-payment-details p,
+.stablecoin-pending p {
+  margin: 0 0 6px;
+}
+.stablecoin-pending {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.stablecoin-pending button {
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+}

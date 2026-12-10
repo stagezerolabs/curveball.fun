@@ -19,6 +19,20 @@ import { tradeQuoteKey, tradeVenueForMarket } from "../lib/marketState";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import { sdkForMarket } from "../lib/marketFactories";
 import {
+  parsePaymentAmount,
+  stablecoinSdkForMarket,
+  stablecoinStepsForMarket,
+} from "../lib/stablecoinTrading";
+import {
+  readStablecoinStepFlow,
+  saveStablecoinStepFlow,
+} from "../lib/stablecoinStepStorage";
+import {
+  readPendingStablecoinBuy,
+  savePendingStablecoinBuy,
+} from "../lib/pendingStablecoinBuy";
+import { RevertedStablecoinBuyError } from "../sdk/stablecoinBuy";
+import {
   fetchCreatorMarkets,
   fetchMarket as fetchIndexedMarket,
   fetchMarkets as fetchIndexedMarkets,
@@ -341,6 +355,8 @@ export const useStore = create(
       actionError: "",
       tradeMessage: "",
       tradeProgress: null,
+      pendingStablecoinBuy: readPendingStablecoinBuy(),
+      stablecoinStepFlow: readStablecoinStepFlow(),
       amount: "0",
       side: "buy",
       isPending: false,
@@ -752,6 +768,173 @@ export const useStore = create(
           handleActionError(error);
         } finally {
           endAction();
+        }
+      },
+
+      buyWithStablecoin: async (token, quote) => {
+        if (
+          get().isPending ||
+          get().pendingStablecoinBuy ||
+          get().stablecoinStepFlow
+        )
+          return;
+        get().startAction();
+        try {
+          const sdk = stablecoinSdkForMarket(token.factory);
+          if (
+            tradeVenueForMarket(token) !== "curve" ||
+            quote.token.toLowerCase() !== token.address.toLowerCase() ||
+            quote.amountIn !==
+              parsePaymentAmount(get().amount, sdk.route.decimals)
+          ) {
+            throw Error("Refresh the USDC.e quote before buying.");
+          }
+          const result = await sdk.buy(quote, {
+            onProgress: (phase) =>
+              set({ tradeProgress: { side: "buy", phase } }),
+            onSubmitted: (batchId) => {
+              const pending = {
+                batchId,
+                chainId: quote.chainId,
+                launchpad: quote.launchpad,
+                account: quote.account,
+                token: quote.token,
+              };
+              savePendingStablecoinBuy(pending);
+              set({ pendingStablecoinBuy: pending });
+            },
+          });
+          savePendingStablecoinBuy(null);
+          quoteRequestId += 1;
+          set((state) => ({
+            ...confirmedTradeStateUpdate(state, "buy", token, {
+              quotedOutput: result.trade.tokenAmount,
+              marketState: null,
+            }),
+            pendingStablecoinBuy: null,
+          }));
+          return { ...result, quote };
+        } catch (error) {
+          if (error instanceof RevertedStablecoinBuyError) {
+            savePendingStablecoinBuy(null);
+            set({ pendingStablecoinBuy: null });
+          }
+          get().handleActionError(error);
+        } finally {
+          get().endAction();
+        }
+      },
+
+      buyWithStablecoinSteps: async (token, quote) => {
+        if (get().isPending || get().pendingStablecoinBuy) return false;
+        const existing = get().stablecoinStepFlow;
+        if (
+          existing &&
+          existing.quote.token.toLowerCase() !== token.address.toLowerCase()
+        ) {
+          get().setActionError(
+            "Finish the purchase already in progress before starting another.",
+          );
+          return false;
+        }
+        get().startAction();
+        try {
+          const sdk = stablecoinStepsForMarket(token.factory);
+          if (tradeVenueForMarket(token) !== "curve" && !existing?.pendingHash)
+            throw Error("This curve is no longer open for buys.");
+          if (quote.token.toLowerCase() !== token.address.toLowerCase())
+            throw Error("Select the original market to continue.");
+          const flow = existing ?? {
+            quote,
+            stage: "approve-stable",
+            pendingHash: null,
+          };
+          const result = await sdk.run(
+            flow,
+            (next) => {
+              saveStablecoinStepFlow(next);
+              set({ stablecoinStepFlow: next });
+            },
+            (phase) => set({ tradeProgress: { side: "buy", phase } }),
+          );
+          saveStablecoinStepFlow(null);
+          quoteRequestId += 1;
+          set((state) => ({
+            ...confirmedTradeStateUpdate(state, "buy", token, {
+              quotedOutput: result.trade.tokenAmount,
+              marketState: null,
+            }),
+            stablecoinStepFlow: null,
+          }));
+          return result;
+        } catch (error) {
+          get().handleActionError(error);
+          return false;
+        } finally {
+          get().endAction();
+        }
+      },
+
+      refreshStablecoinSteps: async (token) => {
+        const flow = get().stablecoinStepFlow;
+        if (
+          !flow ||
+          get().isPending ||
+          flow.quote.token.toLowerCase() !== token.address.toLowerCase()
+        )
+          return;
+        get().startAction();
+        try {
+          const updated = await stablecoinStepsForMarket(token.factory).refresh(
+            flow,
+          );
+          saveStablecoinStepFlow(updated);
+          set({ stablecoinStepFlow: updated });
+        } catch (error) {
+          get().handleActionError(error);
+        } finally {
+          get().endAction();
+        }
+      },
+
+      cancelStablecoinSteps: () => {
+        if (get().isPending || get().stablecoinStepFlow?.pendingHash) return;
+        saveStablecoinStepFlow(null);
+        set({ stablecoinStepFlow: null, actionError: "", amount: "0" });
+      },
+
+      checkStablecoinBuy: async (token) => {
+        const pending = get().pendingStablecoinBuy;
+        if (
+          !pending ||
+          get().isPending ||
+          pending.token.toLowerCase() !== token.address.toLowerCase()
+        )
+          return;
+        get().startAction();
+        set({ tradeProgress: { side: "buy", phase: "tradeConfirming" } });
+        try {
+          const result = await stablecoinSdkForMarket(token.factory).confirmBuy(
+            pending,
+            pending.batchId,
+          );
+          savePendingStablecoinBuy(null);
+          quoteRequestId += 1;
+          set((state) => ({
+            ...confirmedTradeStateUpdate(state, "buy", token, {
+              quotedOutput: result.trade.tokenAmount,
+              marketState: null,
+            }),
+            pendingStablecoinBuy: null,
+          }));
+        } catch (error) {
+          if (error instanceof RevertedStablecoinBuyError) {
+            savePendingStablecoinBuy(null);
+            set({ pendingStablecoinBuy: null });
+          }
+          get().handleActionError(error);
+        } finally {
+          get().endAction();
         }
       },
 
