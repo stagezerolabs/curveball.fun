@@ -1,6 +1,7 @@
 import { socialApiBaseUrl } from "../social/config";
 import {
   isBridgeRoute,
+  isBridgePair,
   isSourceChainId,
   isTransferStatus,
   record,
@@ -38,13 +39,15 @@ export async function fetchBridgeConfig(signal: AbortSignal) {
     !["off", "public", "dedicated"].includes(String(value.mode)) ||
     !Array.isArray(value.sourceChainIds) ||
     !value.sourceChainIds.every(isSourceChainId) ||
-    value.destinationChainId !== 4153
+    value.destinationChainId !== 4153 ||
+    !Array.isArray(value.destinationChainIds) ||
+    !value.destinationChainIds.includes(1)
   )
     throw new Error("Bridge configuration is unavailable.");
   return { enabled: value.enabled, mode: String(value.mode) };
 }
 export async function fetchRoutes(
-  body: { sourceChainId: SourceChainId; address: Address; amount: string },
+  body: { sourceChainId: SourceChainId; destinationChainId: 4153 | 1; address: Address; amount: string },
   signal?: AbortSignal,
 ) {
   const value = await request("quote", body, signal);
@@ -60,6 +63,7 @@ export async function fetchRoutes(
       (route) =>
         route.address.toLowerCase() !== body.address.toLowerCase() ||
         route.sourceChainId !== body.sourceChainId ||
+        route.destinationChainId !== body.destinationChainId ||
         route.inputAmount !== body.amount,
     )
   )
@@ -74,6 +78,7 @@ export async function fetchTransferStatus(quoteId: Hex, signal: AbortSignal) {
   );
   if (
     !isTransferStatus(value) ||
+    !isBridgePair(value.sourceChainId, value.destinationChainId) ||
     value.quoteId.toLowerCase() !== quoteId.toLowerCase()
   )
     throw new Error("Bridge status is unavailable.");

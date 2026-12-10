@@ -10,6 +10,7 @@ import {
 const address = fixture.result.userAddress;
 const body = {
   sourceChainId: 8453,
+  destinationChainId: 4153,
   address,
   amount: fixture.result.input.amount,
 };
@@ -43,7 +44,7 @@ describe("Socket bridge boundary", () => {
     expect(result.routes[0].fee.bps).toBe(20);
     expect(result.routes[0].destinationChainId).toBe(4153);
   });
-  test("fixes recipient, destination, tokens, and user operation in the upstream request", async () => {
+  test("fixes recipient, tokens, and user operation in the upstream request", async () => {
     let requested;
     const service = createBridgeService({
       mode: "public",
@@ -56,7 +57,6 @@ describe("Socket bridge boundary", () => {
     await service.quote(
       {
         ...body,
-        destinationChainId: 1,
         receiverAddress: "0x0000000000000000000000000000000000000001",
       },
       "client",
@@ -67,7 +67,9 @@ describe("Socket bridge boundary", () => {
     expect(requested.searchParams.get("userOps")).toBe("tx");
   });
   test.each([
-    { sourceChainId: 1 },
+    { sourceChainId: 10 },
+    { sourceChainId: 4153 },
+    { destinationChainId: 1 },
     { amount: "0" },
     { amount: "1.2" },
     { amount: "-1" },
@@ -196,6 +198,24 @@ describe("Socket bridge boundary", () => {
     raw.result.destination.chainId = 1;
     expect(() => normalizeStatus(raw, quoteId)).toThrow();
     expect(() => normalizeStatus(status(), `0x${"aa".repeat(32)}`)).toThrow();
+  });
+  test("accepts Ethereum to RISE and RISE to Ethereum native ETH routes", () => {
+    for (const [sourceChainId, destinationChainId] of [[1, 4153], [4153, 1]]) {
+      const raw = quote();
+      raw.result.originChainId = sourceChainId;
+      raw.result.destinationChainId = destinationChainId;
+      raw.result.input.token.chainId = sourceChainId;
+      const route = raw.result.routes[0];
+      route.txData.object.chainId = sourceChainId;
+      route.output.token.chainId = destinationChainId;
+      route.gasFee.gasToken.chainId = sourceChainId;
+      const request = { ...body, sourceChainId, destinationChainId };
+      expect(normalizeQuote(raw, request).routes[0]).toMatchObject({ sourceChainId, destinationChainId, address, inputAmount: body.amount });
+      const state = status();
+      state.result.origin.chainId = sourceChainId;
+      state.result.destination.chainId = destinationChainId;
+      expect(normalizeStatus(state, quoteId)).toMatchObject({ sourceChainId, destinationChainId });
+    }
   });
   test("deduplicates status requests and caches briefly", async () => {
     let calls = 0;

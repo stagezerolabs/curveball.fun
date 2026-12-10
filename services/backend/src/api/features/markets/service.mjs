@@ -22,10 +22,11 @@ function shapeMarket(row) {
     imageUrl: row.token_metadata?.imageUrl || null,
     bio: row.token_metadata?.bio || null,
     description: row.token_metadata?.description || null,
-    website: row.token_metadata?.website || null,
-    xUrl: row.token_metadata?.xUrl || null,
-    telegramUrl: row.token_metadata?.telegramUrl || null,
-    discordUrl: row.token_metadata?.discordUrl || null,
+    website: row.socials_edited ? row.social_website || null : row.token_metadata?.website || null,
+    xUrl: row.socials_edited ? row.social_x_url || null : row.token_metadata?.xUrl || null,
+    telegramUrl: row.socials_edited ? row.social_telegram_url || null : row.token_metadata?.telegramUrl || null,
+    discordUrl: row.socials_edited ? row.social_discord_url || null : row.token_metadata?.discordUrl || null,
+    socialsEdited: Boolean(row.socials_edited),
     state: row.state,
     readyAt: row.ready_at,
     isGraduated: Boolean(row.graduated),
@@ -80,7 +81,9 @@ const recentVolumeExpression = "COALESCE(ms.gross_quote_volume_24h,0)";
 const marketSelect = `SELECT m.*,ms.trade_count,ms.unique_trader_count,ms.gross_quote_volume,
   ms.wallet_cash_turnover,ms.virtual_quote,ms.virtual_token,ms.sold,ms.latest_trade_at,
   ms.current_price_x18,ms.ath_price_x18,ms.change_1h_bps,ms.change_6h_bps,ms.change_24h_bps,
-  a.metadata AS token_metadata,
+  a.metadata AS token_metadata, social.token_address IS NOT NULL AS socials_edited,
+  social.website AS social_website, social.x_url AS social_x_url,
+  social.telegram_url AS social_telegram_url, social.discord_url AS social_discord_url,
   ${recentVolumeExpression} AS recent_gross_quote_volume`;
 
 export async function markets(url) {
@@ -115,6 +118,7 @@ export async function markets(url) {
     `${marketSelect}
     FROM markets m LEFT JOIN market_stats ms ON ms.chain_id=m.chain_id AND ms.token_address=m.token_address
     LEFT JOIN assets a ON a.chain_id=m.chain_id AND a.address=m.token_address
+    LEFT JOIN market_socials social ON social.chain_id=m.chain_id AND social.token_address=m.token_address
     WHERE m.chain_id=$1 AND m.orphaned=false ${statusClause}
       AND ($3::text='' OR m.name ILIKE '%'||$3||'%' OR m.symbol ILIKE '%'||$3||'%')
       ${cursorClause}
@@ -145,12 +149,51 @@ export async function market(address) {
     `${marketSelect}
     FROM markets m LEFT JOIN market_stats ms ON ms.chain_id=m.chain_id AND ms.token_address=m.token_address
     LEFT JOIN assets a ON a.chain_id=m.chain_id AND a.address=m.token_address
+    LEFT JOIN market_socials social ON social.chain_id=m.chain_id AND social.token_address=m.token_address
     WHERE m.chain_id=$1 AND m.token_address=$2 AND m.orphaned=false`,
     [config.chainId, address],
   );
   if (!result.rows[0])
     throw Object.assign(new Error("Market not found."), { status: 404 });
   return shapeMarket(result.rows[0]);
+}
+
+const socialFields = ["website", "xUrl", "telegramUrl", "discordUrl"];
+
+export async function updateMarketSocials(tokenAddress, creatorAddress, input) {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw Object.assign(new Error("Provide social links as an object."), { status: 400 });
+  const links = {};
+  for (const field of socialFields) {
+    const value = input[field];
+    if (typeof value !== "string" || value.length > 500)
+      throw Object.assign(new Error(`Invalid ${field} link.`), { status: 400 });
+    const trimmed = value.trim();
+    if (trimmed) {
+      try {
+        const parsed = new URL(trimmed);
+        if (!["https:", "http:"].includes(parsed.protocol) || !parsed.hostname)
+          throw new Error("Invalid URL");
+      } catch {
+        throw Object.assign(new Error(`Enter a full http or https URL for ${field}.`), { status: 400 });
+      }
+    }
+    links[field] = trimmed;
+  }
+  const result = await pool.query(
+    `INSERT INTO market_socials
+      (chain_id,token_address,website,x_url,telegram_url,discord_url)
+     SELECT m.chain_id,m.token_address,$4,$5,$6,$7 FROM markets m
+     WHERE m.chain_id=$1 AND m.token_address=$2 AND m.creator_address=$3 AND m.orphaned=false
+     ON CONFLICT (chain_id,token_address) DO UPDATE SET
+       website=EXCLUDED.website,x_url=EXCLUDED.x_url,
+       telegram_url=EXCLUDED.telegram_url,discord_url=EXCLUDED.discord_url,updated_at=now()
+     RETURNING token_address`,
+    [config.chainId, tokenAddress, creatorAddress, links.website, links.xUrl, links.telegramUrl, links.discordUrl],
+  );
+  if (!result.rowCount)
+    throw Object.assign(new Error("Only the launch creator can edit these links."), { status: 403 });
+  return links;
 }
 
 export async function marketAddressBySlug(slug) {

@@ -24,7 +24,7 @@ import {
   defineCurveballDeployment,
 } from "../sdk/curveballSdk";
 import { createCurveballSdk } from "../sdk/sdk";
-import { base, arbitrum } from "viem/chains";
+import { base, arbitrum, mainnet } from "viem/chains";
 
 const env = import.meta.env;
 if (!env.VITE_LAUNCHPAD_ADDRESS)
@@ -83,6 +83,7 @@ const transports =
         [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
         [base.id]: http(),
         [arbitrum.id]: http(),
+        [mainnet.id]: http(),
       }
     : {
         [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
@@ -109,7 +110,7 @@ export const wagmiConfig = createConfig({
   connectors,
   chains:
     activeChainId === RISE_MAINNET_CHAIN_ID
-      ? [activeChain, base, arbitrum]
+      ? [activeChain, base, arbitrum, mainnet]
       : [activeChain],
   transports,
   ssr: true,

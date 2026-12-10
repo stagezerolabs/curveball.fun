@@ -3,10 +3,19 @@ import { isAddress, isHex, parseEther, type Address, type Hex } from "viem";
 export const bridgeSources = [
   { id: 8453, name: "Base", explorer: "https://basescan.org" },
   { id: 42161, name: "Arbitrum", explorer: "https://arbiscan.io" },
+  { id: 1, name: "Ethereum", explorer: "https://etherscan.io" },
+  { id: 4153, name: "RISE", explorer: "https://explorer.risechain.com" },
 ];
-export type SourceChainId = 8453 | 42161;
+export type SourceChainId = 8453 | 42161 | 1 | 4153;
+export type DestinationChainId = 4153 | 1;
+export function destinationFor(source: SourceChainId): DestinationChainId {
+  return source === 4153 ? 1 : 4153;
+}
+export function isBridgePair(source: unknown, destination: unknown): source is SourceChainId {
+  return isSourceChainId(source) && destination === destinationFor(source);
+}
 export function isSourceChainId(value: unknown): value is SourceChainId {
-  return value === 8453 || value === 42161;
+  return value === 8453 || value === 42161 || value === 1 || value === 4153;
 }
 export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -30,7 +39,7 @@ export type BridgeRoute = {
   quoteId: Hex;
   expiresAt: number;
   sourceChainId: SourceChainId;
-  destinationChainId: 4153;
+  destinationChainId: DestinationChainId;
   address: Address;
   inputAmount: string;
   outputAmount: string;
@@ -52,7 +61,7 @@ export function isBridgeRoute(value: unknown): value is BridgeRoute {
     typeof value.expiresAt === "number" &&
     Number.isSafeInteger(value.expiresAt) &&
     isSourceChainId(value.sourceChainId) &&
-    value.destinationChainId === 4153 &&
+    isBridgePair(value.sourceChainId, value.destinationChainId) &&
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&
     positive(value.inputAmount) &&
@@ -104,6 +113,7 @@ function isStatus(value: unknown): value is BridgeStatus {
 export type TransferStatus = {
   quoteId: Hex;
   sourceChainId: SourceChainId;
+  destinationChainId: DestinationChainId;
   address: Address;
   status: BridgeStatus;
   sourceHash: Hex | null;
@@ -113,7 +123,7 @@ export function isTransferStatus(value: unknown): value is TransferStatus {
   return (
     record(value) &&
     isHash(value.quoteId) &&
-    isSourceChainId(value.sourceChainId) &&
+    isBridgePair(value.sourceChainId, value.destinationChainId) &&
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&
     isStatus(value.status) &&
@@ -126,7 +136,7 @@ export type PendingTransfer = {
   quoteId: Hex;
   address: Address;
   sourceChainId: SourceChainId;
-  destinationChainId: 4153;
+  destinationChainId: DestinationChainId;
   inputAmount: string;
   createdAt: number;
   sourceHash: Hex | null;
@@ -139,7 +149,7 @@ export function isPendingTransfer(value: unknown): value is PendingTransfer {
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&
     isSourceChainId(value.sourceChainId) &&
-    value.destinationChainId === 4153 &&
+    isBridgePair(value.sourceChainId, value.destinationChainId) &&
     positive(value.inputAmount) &&
     typeof value.createdAt === "number" &&
     Number.isSafeInteger(value.createdAt) &&

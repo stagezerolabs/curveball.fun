@@ -58,6 +58,7 @@ type MarketRow = {
   xUrl: string | null;
   telegramUrl: string | null;
   discordUrl: string | null;
+  socialsEdited: boolean;
   state: Exclude<MarketLifecycle, "none">;
   readyAt: string | null;
   isGraduated: boolean;
@@ -180,6 +181,7 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
     xUrl: row.xUrl,
     telegramUrl: row.telegramUrl,
     discordUrl: row.discordUrl,
+    socialsEdited: row.socialsEdited,
     metadataUri: row.metadataUri || null,
     pool: row.poolAddress ? getAddress(row.poolAddress) : null,
     quoteSymbol: "WETH",

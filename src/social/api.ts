@@ -18,6 +18,7 @@ import type {
   SocialTrade,
   TraderProfile,
 } from "./types";
+import type { MarketSocialLinks } from "../markets/socialLinks";
 const ACTIVE_WALLET_HEADER = "X-Curveball-Wallet-Address";
 
 type ApiOptions = Omit<RequestInit, "body"> & {
@@ -113,6 +114,12 @@ function mapNotification(row: Record<string, unknown>): Notification {
 }
 
 export const socialApi = {
+  updateMarketSocials(tokenAddress: Address, links: MarketSocialLinks) {
+    return api<MarketSocialLinks>(`/v1/markets/${tokenAddress}/socials`, {
+      method: "PATCH",
+      body: links,
+    });
+  },
   /** Confirms the signed-in wallet with the API, which claims its profile on first sign-in. */
   async me() {
     return api<{ address: Address | null }>("/v1/me", { method: "POST" });

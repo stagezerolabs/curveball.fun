@@ -6,6 +6,7 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import type { Navigate } from "../types";
 import {
   bridgeSources,
+  destinationFor,
   ethAmount,
   type BridgeStatus,
 } from "../bridge/model";
@@ -16,8 +17,8 @@ import "./bridge.css";
 
 const labels: Record<BridgeStatus, string> = {
   PENDING: "Waiting for the source transaction",
-  IN_PROGRESS: "Your ETH is on its way to RISE",
-  COMPLETED: "Your ETH has arrived on RISE",
+  IN_PROGRESS: "Your ETH is on its way",
+  COMPLETED: "Your ETH has arrived",
   FAILED: "The bridge could not complete",
   EXPIRED: "The route expired. Check your wallet activity",
   REFUNDING: "A refund is in progress",
@@ -44,9 +45,11 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
     chainId: bridge.source,
     query: { enabled: Boolean(bridge.address), refetchInterval: 15000 },
   });
-  const riseBalance = useBalance({
+  const destination = destinationFor(bridge.source);
+  const destinationName = destination === 4153 ? "RISE" : "Ethereum";
+  const destinationBalance = useBalance({
     address: bridge.address,
-    chainId: 4153,
+    chainId: destination,
     query: {
       enabled: Boolean(bridge.address),
       refetchInterval: bridge.pending ? 10000 : false,
@@ -60,6 +63,9 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
   const savedSource = bridgeSources.find(
     (item) => item.id === pending?.sourceChainId,
   );
+  const savedDestination = bridgeSources.find(
+    (item) => item.id === pending?.destinationChainId,
+  );
   const sourceHash = status?.sourceHash ?? pending?.sourceHash;
   const finished = bridge.finished;
   useEffect(() => {
@@ -69,7 +75,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
     if (pending?.quoteId && !bridge.busy) setPanel("transfer");
   }, [pending?.quoteId, bridge.busy]);
   return (
-    <main className="page-main wrap bridge-page" aria-label="Bridge to RISE">
+    <main className="page-main wrap bridge-page" aria-label="Bridge ETH">
       <section className="bridge-card" aria-label="Bridge ETH">
         {bridge.config.isPending ? (
           <p role="status">Checking bridge availability…</p>
@@ -137,7 +143,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
               Leave ETH on {source.name} for network fees.
             </p>
           </section>
-          <div className="bridge-direction" aria-hidden="true">
+          <button className="bridge-direction" type="button" aria-label="Reverse bridge direction" title="Reverse bridge direction" onClick={() => bridge.setSource(bridge.source === 4153 ? 1 : 4153)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
               <path
                 d="M10 3v14m-5-5 5 5 5-5"
@@ -147,15 +153,15 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 strokeLinejoin="round"
               />
             </svg>
-          </div>
+          </button>
           <section className="bridge-transfer-panel" aria-label="You receive">
             <div className="bridge-amount-heading">
               <span>You receive</span>
               <span>
                 Balance:{" "}
                 {bridge.address
-                  ? riseBalance.data
-                    ? `${eth(riseBalance.data.value)} ETH`
+                  ? destinationBalance.data
+                    ? `${eth(destinationBalance.data.value)} ETH`
                     : "Checking…"
                   : "— ETH"}
               </span>
@@ -165,7 +171,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 {route ? eth(route.outputAmount) : "0"}
               </output>
               <div className="bridge-token-selector bridge-token-destination">
-                <BridgeAsset network="RISE" />
+                <BridgeAsset network={destinationName} />
               </div>
             </div>
             <p className="bridge-recipient">
@@ -188,8 +194,8 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
         )}
         {bridge.unsupportedWallet && (
           <p className="bridge-notice">
-            Connect a wallet that supports Base or Arbitrum. RISE Wallet
-            source-chain signing has not been verified.
+            Connect a wallet that supports the source network. RISE Wallet
+            bridge signing has not been verified.
           </p>
         )}
         {!bridge.address ? (
@@ -310,7 +316,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 ? "Check amounts and fees."
                 : panel === "transfer"
                   ? "Track your transfer. You can close this window and check again later."
-                  : "Send ETH from Base or Arbitrum to the same wallet on RISE mainnet."}
+                  : `Send ETH from ${source.name} to the same wallet on ${destinationName}.`}
             </Dialog.Description>
             {panel === "review" && (
               <>
@@ -322,7 +328,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                         <strong>{eth(route.inputAmount)} ETH</strong>
                       </div>
                       <div>
-                        <span>Receive · RISE</span>
+                        <span>Receive · {destinationName}</span>
                         <strong>{eth(route.outputAmount)} ETH</strong>
                       </div>
                     </div>
@@ -430,8 +436,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                         : labels[status?.status ?? "UNKNOWN"]}
                     </h3>
                     <p>
-                      {eth(pending.inputAmount)} ETH · {savedSource?.name} to
-                      RISE
+                      {eth(pending.inputAmount)} ETH · {savedSource?.name} to {savedDestination?.name}
                     </p>
                     {!finished && (
                       <p>
@@ -466,11 +471,11 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                       )}
                       {status?.destinationHash && (
                         <a
-                          href={`https://explorer.risechain.com/tx/${status.destinationHash}`}
+                          href={`${savedDestination?.explorer}/tx/${status.destinationHash}`}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          RISE transaction
+                          {savedDestination?.name} transaction
                         </a>
                       )}
                     </div>
@@ -504,7 +509,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                           Dismiss transfer
                         </button>
                       )}
-                      {status?.status === "COMPLETED" && (
+                      {status?.status === "COMPLETED" && pending.destinationChainId === 4153 && (
                         <button
                           type="button"
                           disabled={switching}
@@ -531,7 +536,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 </p>
                 <p>
                   Keep some ETH on the source network for gas. Funds arrive as
-                  native ETH on RISE, ready for gas or a separate trade.
+                  native ETH on {destinationName}.
                 </p>
                 <p>
                   Routing is provided by Bungee. Transfers use real mainnet

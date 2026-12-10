@@ -18,6 +18,7 @@ function route(): BridgeRoute {
   raw.result.routes[0].expiresAt = Math.floor(Date.now() / 1000) + 120;
   const result: unknown = normalizeQuote(raw, {
     sourceChainId: 8453,
+    destinationChainId: 4153,
     address: raw.result.userAddress,
     amount: raw.result.input.amount,
   }).routes[0];
@@ -188,7 +189,7 @@ describe("bridge transaction behavior", () => {
       connectorId: "com.risechain.wallet",
     });
     await expect(executeTransfer(selected, h.actions)).rejects.toThrow(
-      "not verified",
+      "not been verified",
     );
     expect(h.sends()).toBe(0);
   });
@@ -232,7 +233,7 @@ describe("bridge transaction behavior", () => {
         quoteId: txHash,
         address: otherAddress,
         sourceChainId: 1,
-        destinationChainId: 4153,
+        destinationChainId: 1,
         inputAmount: "1",
         createdAt: Date.now(),
         sourceHash: null,

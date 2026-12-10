@@ -14,7 +14,7 @@ import {
   type StablecoinStepFlow,
 } from "./stablecoinSteps";
 import { defineCurveballDeployment } from "./curveballSdk";
-import { curveLaunchpadAbi } from "./contracts";
+import { curveLaunchpadAbi, icarusSwapAdapterAbi } from "./contracts";
 import { PendingTransactionError } from "./sdk";
 import type {
   createStablecoinBuySdk,
@@ -28,6 +28,7 @@ const launchpad = getAddress("0x0000000000000000000000000000000000000003");
 const asset = getAddress("0x0000000000000000000000000000000000000004");
 const weth = getAddress("0x0000000000000000000000000000000000000005");
 const router = getAddress("0x0000000000000000000000000000000000000006");
+const adapter = getAddress("0x0000000000000000000000000000000000000007");
 const transferAbi = parseAbi([
   "event Transfer(address indexed from,address indexed to,uint256 value)",
 ]);
@@ -46,7 +47,8 @@ const quote: StablecoinBuyQuote = {
   minimumTokens: 970_000n,
   deadline: 1n,
 };
-function fixture() {
+function fixture(pooled = false) {
+  const currentQuote = pooled ? { ...quote, venue: "pool" as const, quotedTokens: 2_000_000n, minimumTokens: 1_940_000n } : quote;
   const config = createConfig({
     chains: [mainnet],
     transports: { [mainnet.id]: http() },
@@ -75,9 +77,9 @@ function fixture() {
     pendingSwap: false,
     pendingBuy: false,
     currentAccount: account,
-    curveOutput: 1_000_000n,
+    curveOutput: pooled ? 2_000_000n : 1_000_000n,
     flow: {
-      quote,
+      quote: currentQuote,
       stage: "approve-stable",
       pendingHash: null,
     } as StablecoinStepFlow,
@@ -98,14 +100,15 @@ function fixture() {
       if (request.functionName === "allowance") return 0n;
       if (request.functionName === "balanceOf")
         return request.address === asset ? state.stable : state.weth;
+      if (request.functionName === "quoteExactIn") return state.curveOutput;
       if (request.functionName === "previewBuyFor")
         return { tokensOut: state.curveOutput, spent: quote.wethBudget };
-      if (request.functionName === "market") return { state: 1 };
+      if (request.functionName === "market") return { state: pooled ? 3 : 1 };
       if (request.functionName === "paused") return false;
       throw Error("Unexpected read");
     },
     simulateContract: async (_: unknown, request: { functionName: string }) => {
-      if (request.functionName === "buy" && state.failBuy)
+      if ((request.functionName === "buy" || request.functionName === "swapExactIn") && state.failBuy)
         throw Error("User rejected the buy");
       return { request, result: true };
     },
@@ -131,18 +134,18 @@ function fixture() {
           data: encodeAbiParameters([{ type: "uint256" }], [quote.quotedWeth]),
         });
       }
-      if (request.functionName === "buy") {
-        expect(request.args[1]).toBe(quote.wethBudget);
-        expect(request.args[2]).toBe(state.flow.quote.minimumTokens);
+      if (request.functionName === "buy" || request.functionName === "swapExactIn") {
+        expect(request.args[pooled ? 2 : 1]).toBe(quote.wethBudget);
+        expect(request.args[pooled ? 3 : 2]).toBe(state.flow.quote.minimumTokens);
         state.weth -= quote.wethBudget;
         logs.push({
-          address: launchpad,
-          topics: encodeEventTopics({
-            abi: curveLaunchpadAbi,
-            eventName: "Trade",
-            args: { token, trader: account },
-          }),
-          data: encodeAbiParameters(
+          address: pooled ? adapter : launchpad,
+          topics: pooled
+            ? encodeEventTopics({ abi: icarusSwapAdapterAbi, eventName: "SwapExecuted", args: { token, trader: account, pool: token } })
+            : encodeEventTopics({ abi: curveLaunchpadAbi, eventName: "Trade", args: { token, trader: account } }),
+          data: pooled
+            ? encodeAbiParameters([{ type: "bool" }, { type: "uint256" }, { type: "uint256" }], [true, quote.wethBudget, 2_000_000n])
+            : encodeAbiParameters(
             [
               { type: "bool" },
               ...Array.from({ length: 7 }, () => ({ type: "uint256" })),
@@ -165,7 +168,7 @@ function fixture() {
         status: "success",
         logs,
         swap: request.functionName === "swapExactTokensForTokens",
-        buy: request.functionName === "buy",
+        buy: request.functionName === "buy" || request.functionName === "swapExactIn",
       });
       return hash;
     },
@@ -197,7 +200,7 @@ function fixture() {
   } as unknown as ReturnType<typeof createStablecoinBuySdk>;
   const sdk = createStablecoinStepSdk(
     config,
-    defineCurveballDeployment({ chainId: 31337, launchpad }),
+    defineCurveballDeployment({ chainId: 31337, launchpad, ...(pooled ? { swapAdapter: adapter, swapAdapterCodeHash: keccak256("0x6000") } : {}) }),
     atomic,
     actions,
   );
@@ -222,6 +225,14 @@ test("a regular wallet approves, swaps through Icarus, and buys without batching
   ]);
   expect(result.trade.trader).toBe(account);
   expect(f.state.weth).toBe(500_005_000_000_000_000n);
+});
+
+test("a regular wallet buys a graduated token through the Icarus adapter", async () => {
+  const f = fixture(true);
+  const result = await f.run();
+  expect(f.state.writes).toEqual(["approve", "swapExactTokensForTokens", "approve", "swapExactIn"]);
+  expect(result.trade.tokenAmount).toBe(2_000_000n);
+  expect(result.trade.trader).toBe(account);
 });
 
 test("after a cancelled buy, resuming uses the confirmed WETH and never swaps again", async () => {

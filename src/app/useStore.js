@@ -782,7 +782,7 @@ export const useStore = create(
         try {
           const sdk = stablecoinSdkForMarket(token.factory);
           if (
-            tradeVenueForMarket(token) !== "curve" ||
+            tradeVenueForMarket(token) !== (quote.venue === "pool" ? "pool" : "curve") ||
             quote.token.toLowerCase() !== token.address.toLowerCase() ||
             quote.amountIn !==
               parsePaymentAmount(get().amount, sdk.route.decimals)
@@ -799,6 +799,7 @@ export const useStore = create(
                 launchpad: quote.launchpad,
                 account: quote.account,
                 token: quote.token,
+                venue: quote.venue,
               };
               savePendingStablecoinBuy(pending);
               set({ pendingStablecoinBuy: pending });
@@ -840,8 +841,8 @@ export const useStore = create(
         get().startAction();
         try {
           const sdk = stablecoinStepsForMarket(token.factory);
-          if (tradeVenueForMarket(token) !== "curve" && !existing?.pendingHash)
-            throw Error("This curve is no longer open for buys.");
+          if (tradeVenueForMarket(token) !== (quote.venue === "pool" ? "pool" : "curve") && !existing?.pendingHash)
+            throw Error("This market is no longer open for buys.");
           if (quote.token.toLowerCase() !== token.address.toLowerCase())
             throw Error("Select the original market to continue.");
           const flow = existing ?? {

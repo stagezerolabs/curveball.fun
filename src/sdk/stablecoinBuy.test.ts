@@ -10,7 +10,7 @@ import { createConfig, createConnector, http } from "wagmi";
 import { mainnet } from "viem/chains";
 import * as wagmiActions from "wagmi/actions";
 import { defineCurveballDeployment } from "./curveballSdk";
-import { curveLaunchpadAbi, erc20Abi } from "./contracts";
+import { curveLaunchpadAbi, erc20Abi, icarusSwapAdapterAbi } from "./contracts";
 import {
   buildStablecoinBuyCalls,
   createStablecoinBuySdk,
@@ -23,6 +23,7 @@ import {
 const account = getAddress("0x0000000000000000000000000000000000000001");
 const token = getAddress("0x0000000000000000000000000000000000000002");
 const launchpad = getAddress("0x0000000000000000000000000000000000000003");
+const adapter = getAddress("0x0000000000000000000000000000000000000008");
 const bytecode = "0x60006000";
 const route: StablecoinRoute = {
   chainId: 31337,
@@ -41,7 +42,10 @@ const config = createConfig({
 });
 const hash = keccak256("0x1234");
 
-function fixture() {
+function fixture(pooled = false) {
+  const currentDeployment = pooled
+    ? defineCurveballDeployment({ chainId: 31337, launchpad, swapAdapter: adapter, swapAdapterCodeHash: keccak256(bytecode) })
+    : deployment;
   const connector = config._internal.connectors.setup(
     createConnector(() => ({
       id: "test-wallet",
@@ -67,7 +71,7 @@ function fixture() {
     balance: 100_000_000n,
     paused: false,
     code: bytecode,
-    marketState: 1,
+    marketState: pooled ? 3 : 1,
     timeout: false,
     switchedDuringCheck: false,
     missingTrade: false,
@@ -95,6 +99,12 @@ function fixture() {
         case "weth":
         case "quoteToken":
           return route.weth;
+        case "launchpad":
+          return launchpad;
+        case "poolOf":
+          return token;
+        case "quoteExactIn":
+          return 2_000_000n;
         case "getPool":
           return token;
         case "isPaused":
@@ -144,13 +154,13 @@ function fixture() {
         ? []
         : [
             {
-              address: launchpad,
-              topics: encodeEventTopics({
-                abi: curveLaunchpadAbi,
-                eventName: "Trade",
-                args: { token, trader: account },
-              }),
-              data: encodeAbiParameters(
+              address: pooled ? adapter : launchpad,
+              topics: pooled
+                ? encodeEventTopics({ abi: icarusSwapAdapterAbi, eventName: "SwapExecuted", args: { token, trader: account, pool: token } })
+                : encodeEventTopics({ abi: curveLaunchpadAbi, eventName: "Trade", args: { token, trader: account } }),
+              data: pooled
+                ? encodeAbiParameters([{ type: "bool" }, { type: "uint256" }, { type: "uint256" }], [true, 995_000_000_000_000n, 2_000_000n])
+                : encodeAbiParameters(
                 [
                   { type: "bool" },
                   ...Array.from({ length: 8 }, () => ({ type: "uint256" })),
@@ -171,11 +181,11 @@ function fixture() {
           ],
     }),
   } as unknown as Parameters<typeof createStablecoinBuySdk>[3];
-  const sdk = createStablecoinBuySdk(config, deployment, route, actions);
+  const sdk = createStablecoinBuySdk(config, currentDeployment, route, actions);
   return {
     sdk,
     state,
-    quote: () => sdk.quoteBuy({ token, amountIn: 100_000_000n }),
+    quote: () => sdk.quoteBuy({ token, amountIn: 100_000_000n, venue: pooled ? "pool" : "curve" }),
   };
 }
 
@@ -187,6 +197,22 @@ test("quotes in six-decimal stablecoin units and reserves WETH conversion slippa
   expect(quote.minimumTokens).toBe(975_000n);
   expect(quote.quotedWethRemainder).toBe(10_000_000_000_000n);
   expect(Object.isFrozen(quote)).toBe(true);
+});
+
+test("graduated USDC.e buy quotes and executes through the verified Icarus adapter", async () => {
+  const f = fixture(true);
+  const quote = await f.quote();
+  expect(quote.venue).toBe("pool");
+  expect(quote.quotedTokens).toBe(2_000_000n);
+  expect(quote.minimumTokens).toBe(1_950_000n);
+  const calls = buildStablecoinBuyCalls(route, quote, adapter);
+  expect(calls[6].to).toBe(adapter);
+  expect(decodeFunctionData({ abi: icarusSwapAdapterAbi, data: calls[6].data }).args).toEqual([
+    token, true, quote.wethBudget, quote.minimumTokens, quote.deadline,
+  ]);
+  const result = await f.sdk.buy(quote);
+  expect(result.trade.tokenAmount).toBe(2_000_000n);
+  expect(result.trade.trader).toBe(account);
 });
 
 test("accepts atomic-ready wallets while rejecting wallets without atomic guarantees", () => {

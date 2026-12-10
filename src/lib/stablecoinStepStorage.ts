@@ -30,10 +30,12 @@ export function parseStablecoinStepFlow(
     if (
       typeof q.chainId !== "number" ||
       !Number.isSafeInteger(q.chainId) ||
-      q.chainId <= 0
+      q.chainId <= 0 ||
+      (q.venue !== undefined && q.venue !== "curve" && q.venue !== "pool")
     )
       return null;
     const quote: StablecoinBuyQuote = {
+      ...(q.venue === "pool" ? { venue: "pool" as const } : {}),
       chainId: q.chainId,
       launchpad: address(q.launchpad),
       paymentAsset: address(q.paymentAsset),

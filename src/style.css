@@ -3430,9 +3430,52 @@ select:focus-visible {
   gap: 8px 16px;
 }
 .market-ticker {
-  color: var(--muted);
+  background: var(--panel);
+  border-radius: 999px;
+  color: var(--ink);
   flex: 0 0 auto;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 12px;
+  white-space: nowrap;
+}
+.market-contract,
+.market-created-by,
+.market-age {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 13px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.market-contract-action {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  padding: 3px;
+  width: 24px;
+}
+.market-contract-action:hover,
+.market-created-by a:hover {
+  color: var(--ink);
+}
+.market-contract-action svg {
+  fill: none;
+  height: 17px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  width: 17px;
+}
+.market-created-by a {
+  color: inherit;
   font-weight: 600;
 }
 .market-pair {
@@ -9383,10 +9426,13 @@ img.profile-hero-avatar {
   margin-top: 4px;
 }
 .market-card-symbol {
+  background: var(--panel);
+  border-radius: 999px;
   color: var(--ink);
   font-size: 12px;
   font-weight: 700;
   margin: 0;
+  padding: 4px 8px;
 }
 .market-card-age::before {
   content: "◷";
@@ -10108,6 +10154,55 @@ img.profile-hero-avatar {
   display: grid;
   gap: 20px;
   padding-top: 24px;
+}
+.launch-social-editor {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 14px;
+  padding-top: 24px;
+}
+.launch-social-editor h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.launch-social-editor p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: -8px 0 0;
+}
+.launch-social-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.launch-social-fields label {
+  color: var(--muted);
+  display: grid;
+  font-size: 12px;
+  gap: 6px;
+}
+.launch-social-fields input {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  min-width: 0;
+  padding: 10px 12px;
+}
+.launch-social-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.launch-social-actions span {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .launch-social-fields {
+    grid-template-columns: 1fr;
+  }
 }
 .launch-summary-meta {
   color: var(--muted);

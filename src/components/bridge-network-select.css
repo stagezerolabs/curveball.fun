@@ -36,6 +36,7 @@
   outline: none;
 }
 .bridge-network-option > img { border-radius: 50%; }
+.bridge-network-menu-rise { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: #d7f967; color: #17201d; font-weight: 800; }
 .bridge-network-option[data-highlighted] { background: var(--surface); }
 .bridge-network-option[data-selected] { background: color-mix(in srgb, var(--lime-ink) 8%, var(--panel)); }
 .bridge-network-check { display: flex; margin-left: auto; color: var(--lime-ink); }

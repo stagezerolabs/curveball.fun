@@ -1,8 +1,10 @@
 import { ArrowIcon } from "./ArrowIcon";
 import { motion, useReducedMotion } from "motion/react";
 import { TokenAvatar } from "./TokenAvatar";
-import { formatEthAmount } from "../lib/format.js";
-import type { Token } from "../types";
+import { formatAddress, formatEthAmount } from "../lib/format.js";
+import type { Navigate, Token } from "../types";
+import { activeExplorerUrl } from "../lib/web3";
+import { AppLink } from "./Navigation";
 import { getMarketDisplayStatus } from "../lib/marketState";
 import { UsdAmount } from "./UsdAmount";
 import type { MarketPriceChange } from "../lib/marketChart";
@@ -70,11 +72,13 @@ function Socials({ token }: { token: Token }) {
 
 export function MarketHeader({
   token,
+  navigate,
   marketCapChange,
   activityStats,
   poolPrice,
 }: {
   token: Token;
+  navigate: Navigate;
   marketCapChange?: MarketPriceChange | null;
   activityStats?: MarketPreviewStats;
   poolPrice?: number | null;
@@ -120,6 +124,32 @@ export function MarketHeader({
                 <span className={`market-status ${status.kind}`}>
                   {status.label}
                 </span>
+              </div>
+              <div className="market-identity-row">
+                <span className="market-contract">
+                  CA <span title={token.address}>{formatAddress(token.address)}</span>
+                  <button
+                    type="button"
+                    className="market-contract-action"
+                    aria-label="Copy token contract address"
+                    title="Copy contract address"
+                    onClick={() => void navigator.clipboard.writeText(token.address)}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="5" width="10" height="12" rx="1" /><path d="M4 14H3V3h11v1" /></svg>
+                  </button>
+                  <a
+                    className="market-contract-action"
+                    href={`${activeExplorerUrl}/address/${token.address}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="View token contract in block explorer"
+                    title="View in block explorer"
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4h5v5M16 4l-8 8M15 12v3.5A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5H8" /></svg>
+                  </a>
+                </span>
+                <span className="market-created-by">by <AppLink route="trader" params={{ address: token.creator }} navigate={navigate} title={token.creator}>{formatAddress(token.creator)}</AppLink></span>
+                <span className="market-age">{formatMarketAge(token.createdAt) === "now" ? "just now" : `${formatMarketAge(token.createdAt)} ago`}</span>
               </div>
               <div className="market-identity-row">
                 <span className="market-pair">

@@ -44,4 +44,5 @@ export type Token = {
   xUrl?: string | null;
   telegramUrl?: string | null;
   discordUrl?: string | null;
+  socialsEdited?: boolean;
 };
