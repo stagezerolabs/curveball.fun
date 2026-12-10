@@ -1,0 +1,77 @@
+.bridge-handoff {
+  display: grid;
+  place-items: center;
+  padding-block: 64px;
+  text-align: center;
+}
+
+.bridge-handoff-content {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  max-width: 700px;
+}
+
+.bridge-handoff h1 {
+  font-family: "Instrument Serif", serif;
+  font-size: clamp(48px, 8vw, 72px);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin: 0;
+}
+
+.bridge-handoff-progress {
+  background: var(--line);
+  border-radius: 999px;
+  height: 3px;
+  margin-top: 10px;
+  overflow: hidden;
+  width: 120px;
+}
+
+.bridge-handoff-progress::after {
+  animation: bridge-handoff-progress 2s linear forwards;
+  background: var(--lime-ink);
+  content: "";
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.bridge-handoff-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.bridge-handoff-primary {
+  background: var(--solid);
+  border-radius: 10px;
+  color: var(--on-solid);
+  font-weight: 700;
+  padding: 12px 18px;
+}
+
+.bridge-handoff-secondary {
+  border-bottom: 1px solid currentColor;
+  font-weight: 600;
+  padding-bottom: 2px;
+}
+
+.bridge-handoff a:focus-visible {
+  outline: 2px solid var(--lime-ink);
+  outline-offset: 4px;
+}
+
+@keyframes bridge-handoff-progress {
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bridge-handoff-progress::after { animation: none; }
+}
