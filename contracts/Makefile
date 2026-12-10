@@ -18,10 +18,6 @@ test:
 	forge test --threads 1 --no-match-path 'test/fork/*'
 	forge build --sizes
 
-.PHONY: test-stablecoin-sdk
-test-stablecoin-sdk:
-	STABLECOIN_SDK_FFI=1 forge test --ffi --match-contract StablecoinBuyTest
-
 require-fork-tests:
 	@ls test/fork/*.t.sol >/dev/null 2>&1 || { echo "No fork tests found in test/fork/."; exit 2; }
 
