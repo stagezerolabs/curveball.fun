@@ -24,6 +24,8 @@ import {
   defineCurveballDeployment,
 } from "../sdk/curveballSdk";
 import { createCurveballSdk } from "../sdk/sdk";
+import { riseWallet } from "./riseWallet";
+import { withMobileWalletLink } from "./mobileWallet";
 import { base, arbitrum, mainnet } from "viem/chains";
 
 const env = import.meta.env;
@@ -89,19 +91,21 @@ const transports =
         [activeChain.id]: http(rpcUrl, { retryCount: 5, retryDelay: 500 }),
       };
 const projectId = String(env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
+const riseWallets = activeChainId === 31_337 ? [] : [riseWallet];
 const connectors = connectorsForWallets(
   [
     {
       groupName: "Connect a wallet",
       wallets: projectId
         ? [
-            rainbowWallet,
-            metaMaskWallet,
-            coinbaseWallet,
+            ...riseWallets,
+            withMobileWalletLink(rainbowWallet),
+            withMobileWalletLink(metaMaskWallet),
+            withMobileWalletLink(coinbaseWallet),
             walletConnectWallet,
             injectedWallet,
           ]
-        : [injectedWallet],
+        : [...riseWallets, injectedWallet],
     },
   ],
   { appName: "Curveball", projectId },

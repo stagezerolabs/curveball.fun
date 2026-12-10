@@ -6,6 +6,7 @@ import {
   isTransferStatus,
   record,
   type BridgeRoute,
+  type BridgeAsset,
   type SourceChainId,
 } from "./model";
 import type { Address, Hex } from "viem";
@@ -47,7 +48,7 @@ export async function fetchBridgeConfig(signal: AbortSignal) {
   return { enabled: value.enabled, mode: String(value.mode) };
 }
 export async function fetchRoutes(
-  body: { sourceChainId: SourceChainId; destinationChainId: 4153 | 1; address: Address; amount: string },
+  body: { sourceChainId: SourceChainId; destinationChainId: 4153 | 1; address: Address; amount: string; asset: BridgeAsset },
   signal?: AbortSignal,
 ) {
   const value = await request("quote", body, signal);
@@ -64,7 +65,8 @@ export async function fetchRoutes(
         route.address.toLowerCase() !== body.address.toLowerCase() ||
         route.sourceChainId !== body.sourceChainId ||
         route.destinationChainId !== body.destinationChainId ||
-        route.inputAmount !== body.amount,
+        route.inputAmount !== body.amount ||
+        route.asset !== body.asset,
     )
   )
     throw new Error("The bridge quote does not match your request.");

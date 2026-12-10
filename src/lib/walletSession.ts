@@ -11,13 +11,18 @@ const storageKey = "curveball:wallet-session";
 const listeners = new Set<() => void>();
 let session: WalletSession | null = null;
 try {
-  const stored: unknown = JSON.parse(
-    sessionStorage.getItem(storageKey) || "null",
-  );
-  session = parseWalletSession(stored);
+  session = parseWalletSession(JSON.parse(localStorage.getItem(storageKey) || "null"));
 } catch {
   /* Storage can be disabled. */
 }
+if (!session) {
+  try {
+    session = parseWalletSession(JSON.parse(sessionStorage.getItem(storageKey) || "null"));
+  } catch {
+    /* Legacy tab storage can also be disabled. */
+  }
+}
+if (session) setWalletSession(session);
 
 export function parseWalletSession(value: unknown): WalletSession | null {
   if (
@@ -31,6 +36,7 @@ export function parseWalletSession(value: unknown): WalletSession | null {
     typeof value.address !== "string" ||
     !isAddress(value.address) ||
     typeof value.expiresAt !== "number" ||
+    !Number.isFinite(value.expiresAt) ||
     value.expiresAt <= Date.now()
   )
     return null;
@@ -43,12 +49,65 @@ export function parseWalletSession(value: unknown): WalletSession | null {
 export function setWalletSession(next: WalletSession | null) {
   session = next;
   try {
-    if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
-    else sessionStorage.removeItem(storageKey);
+    if (next) localStorage.setItem(storageKey, JSON.stringify(next));
+    else localStorage.removeItem(storageKey);
   } catch {
     /* The session still works in memory. */
   }
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    /* Legacy tab storage can also be disabled. */
+  }
   for (const listener of listeners) listener();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea !== window.localStorage) return;
+    if (event.key !== storageKey && event.key !== null) return;
+    try {
+      session = parseWalletSession(JSON.parse(event.newValue || "null"));
+    } catch {
+      session = null;
+    }
+    for (const listener of listeners) listener();
+  });
+}
+
+export async function signOutWalletSession(account: {
+  address?: string;
+  status: "connected" | "connecting" | "reconnecting" | "disconnected";
+}) {
+  const current = getWalletSession();
+  if (!current) return;
+  // RainbowKit also calls signOut for duplicate account events and connector changes.
+  if (
+    account.status !== "disconnected" &&
+    (!account.address || current.address.toLowerCase() === account.address.toLowerCase())
+  ) return;
+  const request = walletAuthRequest("logout", {}).catch(() => {});
+  setWalletSession(null);
+  await request;
+}
+
+export async function restoreWalletSession() {
+  const current = getWalletSession();
+  if (!current) return;
+  try {
+    await walletAuthRequest("session");
+  } catch (error) {
+    if (
+      error instanceof WalletAuthError && error.status === 401 &&
+      getWalletSession()?.token === current.token
+    ) setWalletSession(null);
+  }
+}
+
+class WalletAuthError extends Error {
+  constructor(readonly status: number) {
+    super("Wallet sign-in failed. Please reconnect and try again.");
+  }
 }
 export function getWalletSession(address?: string) {
   return session &&
@@ -85,8 +144,7 @@ export async function walletAuthRequest(path: string, body?: unknown) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+  if (!response.ok) throw new WalletAuthError(response.status);
   const payload: unknown = await response.json();
-  if (!response.ok)
-    throw new Error("Wallet sign-in failed. Please reconnect and try again.");
   return payload;
 }

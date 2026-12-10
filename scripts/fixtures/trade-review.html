@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Purchase dialog verification</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React, { useRef, useState } from "react";
+      import { createRoot } from "react-dom/client";
+      import { StablecoinTradeReview } from "/src/components/StablecoinTradeReview.tsx";
+      import { PaymentCurrencySelect } from "/src/components/PaymentCurrencySelect.tsx";
+      import "/src/style.css";
+      import "/src/components/tradePayment.css";
+
+      const quote = {
+        chainId: 4153,
+        launchpad: "0x1111111111111111111111111111111111111111",
+        paymentAsset: "0x2222222222222222222222222222222222222222",
+        account: "0x3333333333333333333333333333333333333333",
+        token: "0x4444444444444444444444444444444444444444",
+        amountIn: 125000000n,
+        quotedWeth: 40000000000000000n,
+        wethBudget: 39000000000000000n,
+        quotedWethSpent: 38000000000000000n,
+        quotedWethRemainder: 2000000000000000n,
+        quotedTokens: 123456789000000000000000n,
+        minimumTokens: 120000000000000000000000n,
+        deadline: 9999999999n,
+      };
+      window.modalHarness = { quote, confirmations: 0, cancellations: 0 };
+      function Harness() {
+        const returnFocusRef = useRef(null);
+        const [payment, setPayment] = useState("weth");
+        const [options, setOptions] = useState({
+          open: false, quote, flow: null, symbol: "CURVE", atomic: false,
+          pending: false, phase: null, error: "", complete: false,
+          message: "Bought 120,000 CURVE", batchPending: false,
+        });
+        window.modalHarness.update = (changes) => setOptions((value) => ({ ...value, ...changes }));
+        return React.createElement(React.Fragment, null,
+          React.createElement("main", { className: "trade-panel", style: { maxWidth: 360, margin: "24px auto" } },
+            React.createElement(PaymentCurrencySelect, {
+              value: payment, quoteSymbol: "WETH", disabled: false,
+              stablecoinAvailable: true, onChange: setPayment,
+            }),
+            React.createElement("button", {
+              id: "open-purchase",
+              ref: returnFocusRef,
+              onClick: () => setOptions((value) => ({ ...value, open: true })),
+            }, "Open purchase"),
+          ),
+          React.createElement(StablecoinTradeReview, {
+            ...options,
+            returnFocusRef,
+            onOpenChange: (open) => setOptions((value) => ({ ...value, open })),
+            onConfirm: () => window.modalHarness.confirmations++,
+            onCancel: () => {
+              window.modalHarness.cancellations++;
+              setOptions((value) => ({ ...value, open: false }));
+            },
+          }),
+        );
+      }
+      createRoot(document.getElementById("root")).render(React.createElement(Harness));
+    </script>
+  </body>
+</html>

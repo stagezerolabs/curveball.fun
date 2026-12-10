@@ -38,6 +38,7 @@
     "motion": "^14.11.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "rise-wallet": "0.3.5",
     "viem": "2.57.5",
     "wagmi": "2.19.5",
     "zustand": "5.0.15"

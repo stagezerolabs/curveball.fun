@@ -10,11 +10,15 @@ import { getAccount } from "@wagmi/core";
 import { useAccount } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
 import { activeChain, wagmiConfig } from "./web3";
+import { MobileWalletHandoff } from "./MobileWalletHandoff";
+import { WalletConnectionNotice } from "./WalletConnectionNotice";
 import { socialApiConfigured } from "../social/config";
 import {
   WalletAuthStatusContext,
   getWalletSession,
   parseWalletSession,
+  restoreWalletSession,
+  signOutWalletSession,
   setWalletSession,
   useWalletSession,
   walletAuthRequest,
@@ -55,15 +59,12 @@ const adapter = createAuthenticationAdapter({
     setWalletSession(next);
     return true;
   },
-  signOut: async () => {
-    const request = walletAuthRequest("logout", {}).catch(() => {});
-    setWalletSession(null);
-    await request;
-  },
+  signOut: () => signOutWalletSession(getAccount(wagmiConfig)),
 });
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const { address } = useAccount();
+  const account = useAccount();
+  const { address, isReconnecting } = account;
   const session = useWalletSession();
   const [restoring, setRestoring] = useState(
     socialApiConfigured && Boolean(getWalletSession()),
@@ -72,13 +73,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!restoring) return;
     let cancelled = false;
-    void walletAuthRequest("session")
-      .catch(() => {
-        if (!cancelled) setWalletSession(null);
-      })
-      .finally(() => {
-        if (!cancelled) setRestoring(false);
-      });
+    void restoreWalletSession().finally(() => {
+      if (!cancelled) setRestoring(false);
+    });
     return () => {
       cancelled = true;
     };
@@ -86,16 +83,24 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     const timer = setTimeout(
-      () => setWalletSession(null),
+      () => {
+        const current = getWalletSession();
+        if (!current || current.token === session.token) setWalletSession(null);
+      },
       Math.max(0, session.expiresAt - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [session]);
   useEffect(() => {
+    if (account.status === "connected" && session && !getWalletSession(address)) {
+      void signOutWalletSession(account);
+    }
+  }, [account.status, address, session]);
+  useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: ["social"] });
   }, [address, session, queryClient]);
   const status =
-    restoring
+    restoring || isReconnecting
       ? "loading"
       : getWalletSession(address) && address
         ? "authenticated"
@@ -109,6 +114,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       >
         <RainbowKitProvider
           initialChain={activeChain}
+          appInfo={{ appName: "Curveball", disclaimer: MobileWalletHandoff }}
           theme={lightTheme({
             accentColor: "#c8f135",
             accentColorForeground: "#171a13",
@@ -116,6 +122,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           })}
         >
           {children}
+          <WalletConnectionNotice />
         </RainbowKitProvider>
       </RainbowKitAuthenticationProvider>
     </WalletAuthStatusContext.Provider>

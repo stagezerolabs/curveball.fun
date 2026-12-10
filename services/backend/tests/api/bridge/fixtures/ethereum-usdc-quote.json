@@ -1,0 +1,137 @@
+{
+  "success": true,
+  "statusCode": 200,
+  "result": {
+    "originChainId": 1,
+    "destinationChainId": 4153,
+    "quoteType": "EXACT_INPUT",
+    "userAddress": "0x7e6b11b0ebb994545f27da7e1cf7dd914c2c2ce4",
+    "receiverAddress": "0x7e6b11b0ebb994545f27da7e1cf7dd914c2c2ce4",
+    "input": {
+      "token": {
+        "chainId": 1,
+        "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "name": "USDC",
+        "symbol": "USDC",
+        "decimals": 6,
+        "logoURI": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+        "icon": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602"
+      },
+      "amount": "10000000",
+      "priceInUsd": 1,
+      "valueInUsd": 10
+    },
+    "routes": [
+      {
+        "userOp": "tx",
+        "quoteId": "0x1a20b1386096bf942a04295b55d2dd337e0739610eb71030dbb2d060d7d740af",
+        "expiresAt": 1796909176,
+        "output": {
+          "token": {
+            "chainId": 4153,
+            "address": "0xe436820ba0c69702c1d3e601d421c0ef38262739",
+            "name": "Bridged USDC (USDC.e)",
+            "symbol": "USDC.e",
+            "decimals": 6,
+            "logoURI": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+            "icon": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602"
+          },
+          "amount": "9969435",
+          "minAmountOut": "9919587",
+          "priceInUsd": 1,
+          "valueInUsd": 9.969435
+        },
+        "estimatedTime": 38,
+        "slippage": 0.5,
+        "suggestedSlippage": 0.5,
+        "routeTags": [
+          "FASTEST",
+          "MAX_OUTPUT",
+          "SUGGESTED"
+        ],
+        "routeDetails": {
+          "dexDetails": null,
+          "bridgeDetails": {
+            "protocol": {
+              "name": "kyo-ag",
+              "displayName": "Kyo.ag",
+              "icon": "https://media.socket.tech/bridges/kyo-ag.png"
+            },
+            "inputTokenAddress": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+            "outputTokenAddress": "0xe436820ba0c69702c1d3e601d421c0ef38262739",
+            "amountIn": "10000000",
+            "amountOut": "9969435",
+            "minAmountOut": "9919587",
+            "slippage": 0.5
+          },
+          "feeDetails": {
+            "feeTakerAddress": "0xe3d091bcb9406ddb9a121e37f4eb1345336afbbf",
+            "feeBps": 20,
+            "feeAmount": "20000",
+            "isFeeInInputToken": true,
+            "feeToken": {
+              "chainId": 1,
+              "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+              "name": "USDC",
+              "symbol": "USDC",
+              "decimals": 6,
+              "logoURI": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+              "icon": "https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602"
+            }
+          }
+        },
+        "approval": {
+          "spenderAddress": "0x50c4E75a512F2A14A7b304787Adf79C4531A5909",
+          "amount": "10000000",
+          "tokenAddress": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "userAddress": "0x7e6b11b0ebb994545f27da7e1cf7dd914c2c2ce4"
+        },
+        "txData": {
+          "kind": "evm_tx",
+          "object": {
+            "chainId": 1,
+            "to": "0x50c4E75a512F2A14A7b304787Adf79C4531A5909",
+            "data": "0x2213bc0b00000000000000000000000050cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000098968000000000000000000000000050cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a00000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000204b18248d51a20b1386096bf942a04295b55d2dd337e0739610eb71030dbb2d060d7d740af0000000000000000000000007e6b11b0ebb994545f27da7e1cf7dd914c2c2ce4000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000000989680000000000000000000000000e3d091bcb9406ddb9a121e37f4eb1345336afbbf0000000000000000000000000000000000000000000000000000000000004e20000000000000000000000000dd17d9216bd1683c8076b13b045bd1331aadccd70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001400000000000000000000000000000000000000000000000000000000000000084c3559cbe2c73cf6da226d3af347ef41637f111ea4a9ef6f6993300c350e455fac093ae6a87a7811f4bfedea3d341ad165680ae306b01aaeacc205d227629cf157dd9f821000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000009848600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "value": "0"
+          }
+        },
+        "gasFee": {
+          "gasToken": {
+            "chainId": 1,
+            "address": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "name": "Ether",
+            "symbol": "ETH",
+            "decimals": 18,
+            "logoURI": "https://media.socket.tech/networks/ethereum.svg",
+            "icon": "https://media.socket.tech/networks/ethereum.svg"
+          },
+          "gasLimit": "500000",
+          "gasPrice": "84344709",
+          "estimatedFee": "42172354500000",
+          "feeInUsd": 0.0622944717
+        },
+        "statusCheck": {
+          "endpoint": "https://public-backend.socket.tech/v3/swap/status?quoteId=0x1a20b1386096bf942a04295b55d2dd337e0739610eb71030dbb2d060d7d740af",
+          "method": "GET",
+          "intervalSec": 5,
+          "maxDurationSec": 600
+        }
+      }
+    ],
+    "quoteRejections": [
+      {
+        "providerId": "gaszip",
+        "reason": "disabled by admin rule router:staked-gaszip: temporarily disabled"
+      },
+      {
+        "providerId": "oft",
+        "reason": "disabled by admin rule router:staked-oft:destination-chain-4153: Disable OFT routes to Rise"
+      },
+      {
+        "providerId": "swaps-xyz",
+        "reason": "disabled by admin rule router:swaps-xyz: MoonPay transfers temporarily disabled"
+      }
+    ]
+  },
+  "message": null
+}

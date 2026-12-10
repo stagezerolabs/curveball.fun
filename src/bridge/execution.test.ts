@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Address, Hex } from "viem";
 import fixture from "../../services/backend/tests/api/bridge/fixtures/base-eth-quote.json";
+import usdcFixture from "../../services/backend/tests/api/bridge/fixtures/ethereum-usdc-quote.json";
 import { normalizeQuote } from "../../services/backend/src/api/features/bridge/socket.mjs";
 import { executeTransfer, isUserRejection } from "./execution";
 import {
@@ -25,6 +26,19 @@ function route(): BridgeRoute {
   if (!isBridgeRoute(result)) throw new Error("Invalid quote fixture");
   return result;
 }
+function usdcRoute(): BridgeRoute {
+  const raw = structuredClone(usdcFixture);
+  raw.result.routes[0].expiresAt = Math.floor(Date.now() / 1000) + 120;
+  const result: unknown = normalizeQuote(raw, {
+    sourceChainId: 1,
+    destinationChainId: 4153,
+    address: raw.result.userAddress,
+    amount: raw.result.input.amount,
+    asset: "USDC",
+  }).routes[0];
+  if (!isBridgeRoute(result)) throw new Error("Invalid USDC quote fixture");
+  return result;
+}
 const txHash: Hex = `0x${"11".repeat(32)}`;
 const otherAddress: Address = "0x0000000000000000000000000000000000000001";
 function harness(selected: BridgeRoute) {
@@ -41,6 +55,7 @@ function harness(selected: BridgeRoute) {
       chainId = next;
     },
     estimate: async () => ({ balance: 10n ** 18n, fee: 10n ** 13n }),
+    approve: async () => {},
     persist: (value: PendingTransfer) => {
       persisted.push(value);
     },
@@ -59,6 +74,30 @@ function harness(selected: BridgeRoute) {
   };
 }
 describe("bridge transaction behavior", () => {
+  test("USDC approval confirms before bridge submission and preserves the asset", async () => {
+    const selected = usdcRoute();
+    const h = harness(selected);
+    h.setChain(1);
+    let allowance = 0n;
+    let approved = false;
+    h.actions.estimate = async () => ({ balance: 10n ** 18n, fee: 10n ** 13n, tokenBalance: 20_000_000n, allowance, approvalFee: 10n ** 13n });
+    h.actions.approve = async () => { approved = true; allowance = BigInt(selected.inputAmount); };
+    h.actions.send = async () => { expect(approved).toBe(true); return txHash; };
+    const result = await executeTransfer(selected, h.actions);
+    expect(result.asset).toBe("USDC");
+    expect(result.version).toBe(2);
+  });
+  test("USDC balance below the quote never requests approval", async () => {
+    const selected = usdcRoute();
+    const h = harness(selected);
+    h.setChain(1);
+    let approvals = 0;
+    h.actions.estimate = async () => ({ balance: 10n ** 18n, fee: 10n ** 13n, tokenBalance: 1n, allowance: 0n, approvalFee: 10n ** 13n });
+    h.actions.approve = async () => { approvals++; };
+    await expect(executeTransfer(selected, h.actions)).rejects.toThrow("USDC balance");
+    expect(approvals).toBe(0);
+    expect(h.persisted).toEqual([]);
+  });
   test("persists recovery data before sending and saves the returned hash", async () => {
     const selected = route();
     const h = harness(selected);

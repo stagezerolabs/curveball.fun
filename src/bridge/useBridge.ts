@@ -7,14 +7,18 @@ import {
   getWalletClient,
   sendTransaction,
   switchChain,
+  writeContract,
 } from "@wagmi/core";
+import { erc20Abi } from "viem";
 import { estimateTotalFee } from "viem/op-stack";
 import { activeChainId, wagmiConfig } from "../lib/web3";
 import { fetchBridgeConfig, fetchRoutes, fetchTransferStatus } from "./api";
 import {
   assertRouteCurrent,
   destinationFor,
-  ethAmount,
+  bridgeAmount,
+  usdcTokens,
+  type BridgeAsset,
   transferFinished,
   type BridgeRoute,
   type SourceChainId,
@@ -37,11 +41,13 @@ export function useBridge() {
     staleTime: 30000,
   });
   const [source, setSource] = useState<SourceChainId>(8453);
+  const [asset, setAsset] = useState<BridgeAsset>("ETH");
   const [amount, setAmount] = useState("");
   const [routes, setRoutes] = useState<BridgeRoute[]>([]);
   const [selected, setSelected] = useState("");
   const [quoting, setQuoting] = useState(false);
   const [submission, setSubmission] = useState<Submission>({ kind: "idle" });
+  const [busyStep, setBusyStep] = useState("");
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const saved = useSavedTransfer(address);
@@ -113,7 +119,7 @@ export function useBridge() {
     setRoutes([]);
     setSelected("");
     setError("");
-  }, [address, source, amount]);
+  }, [address, source, asset, amount]);
   useEffect(() => () => requestRef.current?.abort(), []);
   const route = routes.find((item) => item.quoteId === selected) ?? routes[0];
   const busy = submission.kind === "signing";
@@ -123,7 +129,7 @@ export function useBridge() {
   const unresolved = Boolean(pending && !finished);
   const enabled = activeChainId === 4153 && config.data?.enabled === true;
   async function quote() {
-    const value = ethAmount(amount);
+    const value = bridgeAmount(amount, asset);
     if (!address || !value || !enabled || signingRef.current) return;
     requestRef.current?.abort();
     const controller = new AbortController();
@@ -133,7 +139,7 @@ export function useBridge() {
     setRoutes([]);
     try {
       const result = await fetchRoutes(
-        { sourceChainId: source, destinationChainId: destinationFor(source), address, amount: value.toString() },
+        { sourceChainId: source, destinationChainId: destinationFor(source), address, amount: value.toString(), asset },
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -166,6 +172,7 @@ export function useBridge() {
       return;
     signingRef.current = true;
     setSubmission({ kind: "signing", quoteId: route.quoteId });
+    setBusyStep("Checking balances…");
     setError("");
     const sender = address;
     let prepared = false;
@@ -216,16 +223,57 @@ export function useBridge() {
                 value: BigInt(selectedRoute.transaction.value),
                 account: sender,
               };
-              const [balance, fee] = await Promise.all([
-                client.getBalance({ address: sender }),
+              const balance = await client.getBalance({ address: sender });
+              const estimateBridgeFee = () =>
                 selectedRoute.sourceChainId === 8453
                   ? estimateTotalFee(client, transaction)
                   : Promise.all([
                       client.estimateGas(transaction),
                       client.getGasPrice(),
-                    ]).then(([gas, price]) => gas * price),
+                    ]).then(([gas, price]) => gas * price);
+              if (selectedRoute.asset === "ETH" || !selectedRoute.approval)
+                return { balance, fee: await estimateBridgeFee() };
+              const token = usdcTokens[selectedRoute.sourceChainId];
+              const [tokenBalance, allowance] = await Promise.all([
+                client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [sender] }),
+                client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [sender, selectedRoute.approval.spender] }),
               ]);
-              return { balance, fee };
+              // Simulating the bridge before approval can revert on transferFrom.
+              // Use the provider quote until the allowance exists, then estimate onchain.
+              const fee = allowance >= BigInt(selectedRoute.inputAmount)
+                ? await estimateBridgeFee()
+                : BigInt(selectedRoute.gasFee);
+              if (allowance >= BigInt(selectedRoute.inputAmount))
+                return { balance, fee, tokenBalance, allowance, approvalFee: 0n };
+              const [approvalGas, gasPrice] = await Promise.all([
+                client.estimateContractGas({ account: sender, address: token, abi: erc20Abi, functionName: "approve", args: [selectedRoute.approval.spender, BigInt(selectedRoute.approval.amount)] }),
+                client.getGasPrice(),
+              ]);
+              return { balance, fee, tokenBalance, allowance, approvalFee: approvalGas * gasPrice * 2n };
+            },
+            approve: async (selectedRoute) => {
+              if (!selectedRoute.approval || selectedRoute.asset !== "USDC")
+                throw new Error("This route has no USDC approval.");
+              const wallet = await getWalletClient(wagmiConfig, { chainId: selectedRoute.sourceChainId });
+              const [accounts, chainId] = await Promise.all([wallet.getAddresses(), wallet.getChainId()]);
+              if (accounts[0]?.toLowerCase() !== sender.toLowerCase())
+                throw new Error("Your wallet changed before approval.");
+              assertRouteCurrent(selectedRoute, sender, chainId);
+              setBusyStep("Approve USDC in your wallet…");
+              const hash = await writeContract(wagmiConfig, {
+                account: sender,
+                chainId: selectedRoute.sourceChainId,
+                connector,
+                address: selectedRoute.approval.token,
+                abi: erc20Abi,
+                functionName: "approve",
+                args: [selectedRoute.approval.spender, BigInt(selectedRoute.approval.amount)],
+              });
+              const client = getPublicClient(wagmiConfig, { chainId: selectedRoute.sourceChainId });
+              if (!client) throw new Error("The source network is unavailable.");
+              const receipt = await client.waitForTransactionReceipt({ hash, timeout: 120000 });
+              if (receipt.status !== "success") throw new Error("USDC approval failed on the source network.");
+              setBusyStep("USDC approved. Preparing bridge…");
             },
             persist: (transfer) => {
               saveTransfer(transfer);
@@ -242,6 +290,7 @@ export function useBridge() {
               if (accounts[0]?.toLowerCase() !== sender.toLowerCase())
                 throw new Error("Your wallet changed before signing.");
               assertRouteCurrent(selectedRoute, sender, chainId);
+              setBusyStep("Confirm bridge in your wallet…");
               broadcastAttempted = true;
               return sendTransaction(wagmiConfig, {
                 account: sender,
@@ -279,6 +328,7 @@ export function useBridge() {
     } finally {
       signingRef.current = false;
       setSubmission({ kind: "idle" });
+      setBusyStep("");
     }
   }
   async function dismiss() {
@@ -297,6 +347,8 @@ export function useBridge() {
     address,
     source,
     setSource,
+    asset,
+    setAsset,
     amount,
     setAmount,
     routes,
@@ -304,6 +356,7 @@ export function useBridge() {
     setSelected,
     quoting,
     busy,
+    busyStep,
     error: saved.error || error,
     config,
     enabled,

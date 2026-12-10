@@ -14,7 +14,8 @@ type WalletIdentity = {
 type ExecutionActions = {
   wallet: () => Promise<WalletIdentity>;
   switchChain: (chainId: number) => Promise<unknown>;
-  estimate: (route: BridgeRoute) => Promise<{ balance: bigint; fee: bigint }>;
+  estimate: (route: BridgeRoute) => Promise<{ balance: bigint; fee: bigint; tokenBalance?: bigint; allowance?: bigint; approvalFee?: bigint }>;
+  approve?: (route: BridgeRoute) => Promise<void>;
   persist: (transfer: PendingTransfer) => void;
   send: (route: BridgeRoute) => Promise<Hex>;
 };
@@ -46,19 +47,35 @@ export async function executeTransfer(
   wallet = await actions.wallet();
   assertRouteCurrent(route, wallet.address, wallet.chainId);
   const cost = await actions.estimate(route);
-  if (
-    cost.balance <
-    BigInt(route.inputAmount) + reserveGas(cost.fee, BigInt(route.gasFee))
-  )
+  const needsApproval = route.asset === "USDC" && (cost.allowance ?? 0n) < BigInt(route.inputAmount);
+  if (route.asset === "USDC" && (cost.tokenBalance ?? 0n) < BigInt(route.inputAmount))
+    throw new Error("Your USDC balance is below the bridge amount.");
+  if (cost.balance <
+    BigInt(route.transaction.value) +
+    reserveGas(cost.fee, BigInt(route.gasFee)) +
+    (needsApproval ? (cost.approvalFee ?? reserveGas(cost.fee, BigInt(route.gasFee))) : 0n))
     throw new Error(
       "Keep more ETH on the source network for gas, or lower the bridge amount.",
     );
+  if (needsApproval) {
+    if (!route.approval || !actions.approve)
+      throw new Error("This USDC route cannot be approved safely.");
+    await actions.approve(route);
+    wallet = await actions.wallet();
+    assertRouteCurrent(route, wallet.address, wallet.chainId);
+    const afterApproval = await actions.estimate(route);
+    if ((afterApproval.allowance ?? 0n) < BigInt(route.inputAmount))
+      throw new Error("USDC approval has not appeared on the source network. Check the wallet transaction and refresh the quote.");
+    if (afterApproval.balance < BigInt(route.transaction.value) + reserveGas(afterApproval.fee, BigInt(route.gasFee)))
+      throw new Error("Keep more ETH on the source network for bridge gas.");
+  }
   const latest = await actions.wallet();
   if (latest.connectorId !== wallet.connectorId)
     throw new Error("Your wallet connection changed. Request a new quote.");
   assertRouteCurrent(route, latest.address, latest.chainId);
   const transfer: PendingTransfer = {
-    version: 1,
+    version: 2,
+    asset: route.asset,
     quoteId: route.quoteId,
     address: route.address,
     sourceChainId: route.sourceChainId,

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { decodeFunctionData, encodeFunctionData, parseAbi } from "viem";
 import fixture from "./fixtures/base-eth-quote.json";
+import usdcFixture from "./fixtures/ethereum-usdc-quote.json";
 import {
   createBridgeService,
   normalizeQuote,
@@ -32,6 +34,59 @@ function status(state = "PENDING") {
   };
 }
 describe("Socket bridge boundary", () => {
+  test("rejects altered outer token and amount or inner wallet while metadata stays valid", () => {
+    const request = {
+      sourceChainId: 1,
+      destinationChainId: 4153,
+      address: usdcFixture.result.userAddress,
+      amount: usdcFixture.result.input.amount,
+      asset: "USDC",
+    };
+    const holderAbi = parseAbi(["function exec(address operator,address token,uint256 amount,address target,bytes data) payable returns (bytes)"]);
+    const routerAbi = parseAbi(["function bridge(bytes32 quoteId,(address user,address inputToken,uint256 inputAmount) input,(address receiver,uint256 amount) fee,(address target,address approvalSpender,uint256 value) bridgeData,bytes bridgeCallData) payable"]);
+    for (const kind of ["token", "amount", "recipient"]) {
+      const raw = structuredClone(usdcFixture);
+      raw.result.routes[0].expiresAt = Math.floor(Date.now() / 1000) + 120;
+      const original = raw.result.routes[0].txData.object.data;
+      const holder = decodeFunctionData({ abi: holderAbi, data: original });
+      const args = [...holder.args];
+      if (kind === "token") args[1] = request.address;
+      if (kind === "amount") args[2] = 1n;
+      if (kind === "recipient") {
+        const router = decodeFunctionData({ abi: routerAbi, data: args[4] });
+        const inner = [...router.args];
+        inner[1] = { ...inner[1], user: "0x0000000000000000000000000000000000000001" };
+        args[4] = encodeFunctionData({ abi: routerAbi, functionName: "bridge", args: inner });
+      }
+      raw.result.routes[0].txData.object.data = encodeFunctionData({ abi: holderAbi, functionName: "exec", args });
+      expect(normalizeQuote(raw, request).routes).toEqual([]);
+    }
+  });
+  test("accepts a live USDC to USDC.e route and rejects a changed approval or recipient", () => {
+    const raw = structuredClone(usdcFixture);
+    raw.result.routes[0].expiresAt = Math.floor(Date.now() / 1000) + 120;
+    const request = {
+      sourceChainId: 1,
+      destinationChainId: 4153,
+      address: raw.result.userAddress,
+      amount: raw.result.input.amount,
+      asset: "USDC",
+    };
+    expect(normalizeQuote(raw, request).routes[0]).toMatchObject({
+      asset: "USDC",
+      approval: { amount: request.amount },
+      transaction: { value: "0" },
+    });
+    const badSpender = structuredClone(raw);
+    badSpender.result.routes[0].approval.spenderAddress = request.address;
+    expect(normalizeQuote(badSpender, request).routes).toEqual([]);
+    const badToken = structuredClone(raw);
+    badToken.result.routes[0].output.token.address = request.address;
+    expect(normalizeQuote(badToken, request).routes).toEqual([]);
+    const badRecipient = structuredClone(raw);
+    badRecipient.result.receiverAddress = "0x0000000000000000000000000000000000000001";
+    expect(() => normalizeQuote(badRecipient, request)).toThrow();
+  });
   test("normalizes a captured live ETH quote without changing calldata", () => {
     const raw = quote();
     const result = normalizeQuote(raw, body);

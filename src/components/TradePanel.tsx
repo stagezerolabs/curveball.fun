@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWalletAuth } from "../lib/useWalletAuth";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { formatEther, formatUnits, parseAbi, parseEther } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
@@ -112,6 +112,7 @@ export function TradePanel({
   } = useStore();
   const [payment, setPayment] = useState<PaymentCurrency>("weth");
   const [tradeReviewOpen, setTradeReviewOpen] = useState(false);
+  const reviewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [reviewQuote, setReviewQuote] = useState<StablecoinBuyQuote | null>(
     null,
   );
@@ -339,7 +340,8 @@ export function TradePanel({
     setAmount(formatUnits(portion, paymentDecimals));
   }
 
-  async function openReview(quote: StablecoinBuyQuote) {
+  async function openReview(quote: StablecoinBuyQuote, trigger: HTMLButtonElement) {
+    reviewTriggerRef.current = trigger;
     setActionError("");
     if (stablecoinStepFlow && !stablecoinStepFlow.pendingHash) {
       await refreshStablecoinSteps(token);
@@ -349,10 +351,10 @@ export function TradePanel({
     setReviewComplete(false);
     setTradeReviewOpen(true);
   }
-  async function submitTrade() {
+  async function submitTrade(event: MouseEvent<HTMLButtonElement>) {
     if (stablecoinSelected) {
       const quote = stablecoinStepFlow?.quote ?? stable.quote;
-      if (quote) await openReview(quote);
+      if (quote) await openReview(quote, event.currentTarget);
     } else await trade(side, token);
   }
   async function confirmReview() {
@@ -432,7 +434,7 @@ export function TradePanel({
             <button
               type="button"
               disabled={isPending}
-              onClick={() => openReview(stablecoinStepFlow.quote)}
+              onClick={(event) => openReview(stablecoinStepFlow.quote, event.currentTarget)}
             >
               Continue purchase
             </button>
@@ -749,6 +751,7 @@ export function TradePanel({
       <StablecoinTradeReview
         open={tradeReviewOpen}
         onOpenChange={setTradeReviewOpen}
+        returnFocusRef={reviewTriggerRef}
         quote={stablecoinStepFlow?.quote ?? reviewQuote}
         flow={stablecoinStepFlow}
         symbol={token.symbol}

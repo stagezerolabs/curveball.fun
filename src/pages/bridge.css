@@ -12,6 +12,28 @@
 .bridge-fields:disabled {
   opacity: 0.55;
 }
+.bridge-asset-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.bridge-asset-tabs button {
+  min-width: 66px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  font-weight: 600;
+}
+.bridge-asset-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raise);
+}
 .bridge-transfer-panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -86,7 +108,15 @@
 .bridge-network-base { background: #0052ff; color: #fff; }
 .bridge-network-arbitrum { background: #213147; color: #9dcced; }
 .bridge-network-ethereum { background: #e5e7ee; color: #333; }
-.bridge-network-rise { background: var(--lime); color: #10170f; }
+.bridge-network-rise {
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  background: #7767e5;
+}
+.bridge-network-rise > img { transform: scale(1.4); }
 .bridge-asset-copy {
   display: grid;
   gap: 2px;
@@ -146,7 +176,7 @@
   border: 4px solid var(--paper);
   border-radius: 11px;
   background: var(--raise);
-  color: var(--muted);
+  color: var(--ink);
 }
 .bridge-direction:not(:disabled) { cursor: pointer; }
 .bridge-direction:not(:disabled):hover { color: var(--ink); background: var(--surface); }

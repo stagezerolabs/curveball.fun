@@ -23,6 +23,7 @@ test("headline progress is total deposits toward the WETH target", () => {
   expect(html).toContain("CA");
   expect(html).toContain("Copy token contract address");
   expect(html).toContain("by");
+  expect(html).toContain("TRADERS");
   expect(html).toContain("Total deposits");
   expect(html).toContain("0.7584 / 4 WETH to graduation");
   expect(html).toContain('value="18.96"');
@@ -44,6 +45,7 @@ test("a graduated market keeps market cap and replaces deposits with Icarus pric
   expect(html).not.toContain("On Icarus");
   expect(html).not.toContain("Total deposits");
   expect(html).not.toContain("<progress");
+  expect(html).not.toContain("TRADERS");
 });
 
 test("a graduated market without a pool price does not show the old curve price", () => {

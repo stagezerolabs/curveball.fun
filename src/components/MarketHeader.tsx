@@ -267,7 +267,10 @@ export function MarketHeader({
           )}
         </dl>
       </div>
-      <dl className="market-detail-activity" aria-label="Market activity">
+      <dl
+        className={`market-detail-activity${status.kind === "graduated" ? " is-graduated" : ""}`}
+        aria-label="Market activity"
+      >
         <div>
           <dt>1H</dt>
           <dd className={changeClass(activityStats?.change1h)}>
@@ -306,10 +309,12 @@ export function MarketHeader({
           <dt>TXNS</dt>
           <dd>{formatMarketCount(activityStats?.transactions)}</dd>
         </div>
-        <div>
-          <dt>TRADERS</dt>
-          <dd>{formatMarketCount(activityStats?.traders)}</dd>
-        </div>
+        {status.kind !== "graduated" && (
+          <div>
+            <dt>TRADERS</dt>
+            <dd>{formatMarketCount(activityStats?.traders)}</dd>
+          </div>
+        )}
       </dl>
     </header>
   );

@@ -1,11 +1,24 @@
-import { isAddress, zeroAddress } from "viem";
+import { decodeFunctionData, isAddress, parseAbi, zeroAddress } from "viem";
 
 export const NATIVE_TOKEN = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+export const USDC_TOKENS = Object.freeze({
+  1: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+  8453: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  42161: "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+  4153: "0xe436820ba0c69702c1d3e601d421c0ef38262739",
+});
 export const SOURCE_CHAINS = [8453, 42161, 1, 4153];
 const destinationFor = (source) => (source === 4153 ? 1 : 4153);
 const TARGETS = new Set([
   "0x50c4e75a512f2a14a7b304787adf79c4531a5909",
   "0x50cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a",
+]);
+const OPEN_ROUTER = "0x50cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a";
+const HOLDER_ABI = parseAbi([
+  "function exec(address operator,address token,uint256 amount,address target,bytes data) payable returns (bytes)",
+]);
+const ROUTER_ABI = parseAbi([
+  "function bridge(bytes32 quoteId,(address user,address inputToken,uint256 inputAmount) input,(address receiver,uint256 amount) fee,(address target,address approvalSpender,uint256 value) bridgeData,bytes bridgeCallData) payable",
 ]);
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 const UINT = /^(0|[1-9]\d{0,77})$/;
@@ -35,7 +48,37 @@ const native = (token, chainId) =>
   token?.chainId === chainId &&
   same(token.address, NATIVE_TOKEN) &&
   token.decimals === 18;
+const usdc = (token, chainId) =>
+  token?.chainId === chainId &&
+  same(token.address, USDC_TOKENS[chainId]) &&
+  token.decimals === 6 &&
+  token.symbol === (chainId === 4153 ? "USDC.e" : "USDC");
+const tokenMatches = (token, chainId, asset) =>
+  asset === "USDC" ? usdc(token, chainId) : native(token, chainId);
 const finite = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+function validUsdcCalldata(data, request, quoteId) {
+  try {
+    const holder = decodeFunctionData({ abi: HOLDER_ABI, data });
+    if (holder.functionName !== "exec") return false;
+    const [operator, token, amount, target, innerData] = holder.args;
+    if (
+      !same(operator, OPEN_ROUTER) ||
+      !same(target, OPEN_ROUTER) ||
+      !same(token, USDC_TOKENS[request.sourceChainId]) ||
+      amount !== BigInt(request.amount)
+    ) return false;
+    const router = decodeFunctionData({ abi: ROUTER_ABI, data: innerData });
+    if (router.functionName !== "bridge") return false;
+    const [innerQuoteId, input, , bridgeData] = router.args;
+    return same(innerQuoteId, quoteId) &&
+      same(input.user, request.address) &&
+      same(input.inputToken, USDC_TOKENS[request.sourceChainId]) &&
+      input.inputAmount === BigInt(request.amount) &&
+      bridgeData.value === 0n;
+  } catch {
+    return false;
+  }
+}
 
 export function parseQuoteRequest(body) {
   if (
@@ -43,10 +86,11 @@ export function parseQuoteRequest(body) {
     !SOURCE_CHAINS.includes(body.sourceChainId) ||
     body.destinationChainId !== destinationFor(body.sourceChainId) ||
     !address(body.address) ||
-    !positive(body.amount)
+    !positive(body.amount) ||
+    (body.asset !== undefined && body.asset !== "ETH" && body.asset !== "USDC")
   )
     throw fail(
-      "Choose a supported bridge direction, a valid wallet, and a positive ETH amount.",
+      "Choose a supported bridge direction, asset, wallet, and positive amount.",
     );
   // Slippage is fixed to 0.5% for this native ETH funding flow.
   return {
@@ -54,10 +98,12 @@ export function parseQuoteRequest(body) {
     destinationChainId: body.destinationChainId,
     address: body.address.toLowerCase(),
     amount: body.amount,
+    asset: body.asset || "ETH",
   };
 }
 
 export function normalizeQuote(payload, request, now = Date.now()) {
+  const asset = request.asset || "ETH";
   const data = payload?.success === true ? payload.result : null;
   if (
     !data ||
@@ -65,7 +111,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
     data.destinationChainId !== request.destinationChainId ||
     !same(data.userAddress, request.address) ||
     !same(data.receiverAddress, request.address) ||
-    !native(data.input?.token, request.sourceChainId) ||
+    !tokenMatches(data.input?.token, request.sourceChainId, asset) ||
     data.input.amount !== request.amount ||
     !Array.isArray(data.routes)
   )
@@ -84,14 +130,14 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       !Number.isSafeInteger(route.expiresAt) ||
       route.expiresAt * 1000 <= now + 10_000 ||
       route.txData?.kind !== "evm_tx" ||
-      route.approval ||
+      (asset === "ETH" && route.approval) ||
       tx?.chainId !== request.sourceChainId ||
       typeof tx.to !== "string" ||
       !TARGETS.has(tx.to.toLowerCase()) ||
       typeof tx.data !== "string" ||
       !/^0x(?:[0-9a-fA-F]{2}){4,100000}$/.test(tx.data) ||
-      tx.value !== request.amount ||
-      !native(route.output?.token, request.destinationChainId) ||
+      tx.value !== (asset === "USDC" ? "0" : request.amount) ||
+      !tokenMatches(route.output?.token, request.destinationChainId, asset) ||
       !positive(route.output.amount) ||
       !positive(route.output.minAmountOut) ||
       BigInt(route.output.minAmountOut) > BigInt(route.output.amount) ||
@@ -101,6 +147,17 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       !native(route.gasFee?.gasToken, request.sourceChainId)
     )
       continue;
+    const approval = route.approval;
+    if (asset === "USDC" && (
+      !approval ||
+      !same(approval.tokenAddress, USDC_TOKENS[request.sourceChainId]) ||
+      !same(approval.userAddress, request.address) ||
+      !address(approval.spenderAddress) ||
+      !TARGETS.has(approval.spenderAddress.toLowerCase()) ||
+      !same(approval.spenderAddress, tx.to) ||
+      approval.amount !== request.amount ||
+      !validUsdcCalldata(tx.data, request, route.quoteId)
+    )) continue;
     if (
       fee &&
       (!uint(fee.feeAmount) ||
@@ -127,6 +184,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       destinationChainId: request.destinationChainId,
       address: request.address,
       inputAmount: request.amount,
+      asset,
       outputAmount: route.output.amount,
       minAmountOut: route.output.minAmountOut,
       provider: provider.displayName,
@@ -144,6 +202,11 @@ export function normalizeQuote(payload, request, now = Date.now()) {
           }
         : null,
       transaction: { to: tx.to, data: tx.data, value: tx.value },
+      approval: approval ? {
+        token: approval.tokenAddress,
+        spender: approval.spenderAddress,
+        amount: approval.amount,
+      } : null,
     });
   }
   return { routes };
@@ -275,8 +338,8 @@ export function createBridgeService({
         userOps: "tx",
         originChainId: String(request.sourceChainId),
         destinationChainId: String(request.destinationChainId),
-        inputToken: NATIVE_TOKEN,
-        outputToken: NATIVE_TOKEN,
+        inputToken: request.asset === "USDC" ? USDC_TOKENS[request.sourceChainId] : NATIVE_TOKEN,
+        outputToken: request.asset === "USDC" ? USDC_TOKENS[request.destinationChainId] : NATIVE_TOKEN,
         inputAmount: request.amount,
         userAddress: request.address,
         receiverAddress: request.address,

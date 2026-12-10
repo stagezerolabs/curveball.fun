@@ -1,4 +1,19 @@
-import { isAddress, isHex, parseEther, type Address, type Hex } from "viem";
+import { isAddress, isHex, parseUnits, type Address, type Hex } from "viem";
+
+export type BridgeAsset = "ETH" | "USDC";
+export const usdcTokens: Record<SourceChainId, Address> = {
+  1: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+  8453: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  42161: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+  4153: "0xe436820ba0c69702c1d3e601d421c0ef38262739",
+};
+const socketTargets = new Set([
+  "0x50c4e75a512f2a14a7b304787adf79c4531a5909",
+  "0x50cfe7c1938db66a1a6d2e86d36f39fbef3d5c4a",
+]);
+export function assetSymbol(asset: BridgeAsset, chainId: number) {
+  return asset === "USDC" && chainId === 4153 ? "USDC.e" : asset;
+}
 
 export const bridgeSources = [
   { id: 8453, name: "Base", explorer: "https://basescan.org" },
@@ -29,12 +44,14 @@ const uint = (value: unknown): value is string =>
   BigInt(value) < 2n ** 256n;
 const positive = (value: unknown): value is string =>
   uint(value) && BigInt(value) > 0n;
-export function ethAmount(value: string): bigint | null {
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(value) || value.length > 78)
+export function bridgeAmount(value: string, asset: BridgeAsset): bigint | null {
+  const decimals = asset === "USDC" ? 6 : 18;
+  if (!new RegExp(`^(?:0|[1-9]\\d*)(?:\\.\\d{1,${decimals}})?$`).test(value) || value.length > 78)
     return null;
-  const amount = parseEther(value);
+  const amount = parseUnits(value, decimals);
   return amount > 0n && amount < 2n ** 256n ? amount : null;
 }
+export const ethAmount = (value: string) => bridgeAmount(value, "ETH");
 export type BridgeRoute = {
   quoteId: Hex;
   expiresAt: number;
@@ -42,6 +59,7 @@ export type BridgeRoute = {
   destinationChainId: DestinationChainId;
   address: Address;
   inputAmount: string;
+  asset: BridgeAsset;
   outputAmount: string;
   minAmountOut: string;
   provider: string;
@@ -51,6 +69,7 @@ export type BridgeRoute = {
   gasLimit: string;
   fee: { amount: string; symbol: string; decimals: number; bps: number } | null;
   transaction: { to: Address; data: Hex; value: string };
+  approval: { token: Address; spender: Address; amount: string } | null;
 };
 export function isBridgeRoute(value: unknown): value is BridgeRoute {
   if (!record(value) || !record(value.transaction)) return false;
@@ -64,6 +83,7 @@ export function isBridgeRoute(value: unknown): value is BridgeRoute {
     isBridgePair(value.sourceChainId, value.destinationChainId) &&
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&
+    (value.asset === "ETH" || value.asset === "USDC") &&
     positive(value.inputAmount) &&
     positive(value.outputAmount) &&
     positive(value.minAmountOut) &&
@@ -77,9 +97,20 @@ export function isBridgeRoute(value: unknown): value is BridgeRoute {
     positive(value.gasLimit) &&
     typeof tx.to === "string" &&
     isAddress(tx.to, { strict: false }) &&
+    socketTargets.has(tx.to.toLowerCase()) &&
     typeof tx.data === "string" &&
     isHex(tx.data, { strict: true }) &&
-    tx.value === value.inputAmount &&
+    tx.value === (value.asset === "USDC" ? "0" : value.inputAmount) &&
+    (value.asset === "ETH"
+      ? value.approval === null
+      : record(value.approval) &&
+        typeof value.approval.token === "string" &&
+        value.approval.token.toLowerCase() === usdcTokens[value.sourceChainId].toLowerCase() &&
+        typeof value.approval.spender === "string" &&
+        isAddress(value.approval.spender, { strict: false }) &&
+        socketTargets.has(value.approval.spender.toLowerCase()) &&
+        value.approval.spender.toLowerCase() === tx.to.toLowerCase() &&
+        value.approval.amount === value.inputAmount) &&
     (fee === null ||
       (record(fee) &&
         uint(fee.amount) &&
@@ -132,7 +163,8 @@ export function isTransferStatus(value: unknown): value is TransferStatus {
   );
 }
 export type PendingTransfer = {
-  version: 1;
+  version: 1 | 2;
+  asset?: BridgeAsset;
   quoteId: Hex;
   address: Address;
   sourceChainId: SourceChainId;
@@ -144,7 +176,8 @@ export type PendingTransfer = {
 export function isPendingTransfer(value: unknown): value is PendingTransfer {
   return (
     record(value) &&
-    value.version === 1 &&
+    (value.version === 1 || value.version === 2) &&
+    (value.version === 1 ? value.asset === undefined : value.asset === "ETH" || value.asset === "USDC") &&
     isHash(value.quoteId) &&
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&

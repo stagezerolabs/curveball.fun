@@ -100,3 +100,11 @@ deploy-swap-testnet-oracle: require-testnet-config build-icarus-swap-adapter
 		--rpc-url "$(TESTNET_RPC_URL)" --broadcast --slow --account dot \
 		--verify --verifier blockscout --verifier-url "$(TESTNET_BLOCKSCOUT_VERIFIER_URL)" \
 		--retries 10 --delay 10
+
+.PHONY: test-usdc test-usdc-fork
+test-usdc:
+	forge test --threads 1 --match-path 'test/unit/Usdc*.t.sol'
+
+test-usdc-fork:
+	@test -n "$(RISE_MAINNET_RPC_URL)" || { echo "RISE_MAINNET_RPC_URL is required."; exit 2; }
+	CI_FORK=1 RISE_MAINNET_RPC_URL="$(RISE_MAINNET_RPC_URL)" forge test --threads 1 --match-contract UsdcMainnetForkTest

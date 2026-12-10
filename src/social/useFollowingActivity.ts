@@ -8,6 +8,7 @@ import {
   type MarketPreviewStatsClient,
 } from "../lib/marketPreviewStats";
 import { activeChainId, activeDeploymentBlock } from "../lib/web3";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import type { Token } from "../types";
 import { socialApi, socialApiConfigured } from "./api";
 import { buildFollowingActivity } from "./followingActivity";
@@ -31,6 +32,7 @@ type LoadMarkets = (client?: CreatorTokenClient) => Promise<Token[]>;
 export function useFollowingActivity(enabled = true) {
   const publicClient = usePublicClient({ chainId: activeChainId });
   const { address } = useAccount();
+  const { authenticated } = useWalletAuth();
   const loadMarkets = useStore(
     (state: { loadMarkets: LoadMarkets }) => state.loadMarkets,
   );
@@ -66,7 +68,9 @@ export function useFollowingActivity(enabled = true) {
     },
     enabled:
       enabled &&
-      (socialApiConfigured ? Boolean(address) : Boolean(publicClient)),
+      (socialApiConfigured
+        ? Boolean(address && authenticated)
+        : Boolean(publicClient)),
     staleTime: 15_000,
     refetchInterval: 15_000,
     retry: 1,

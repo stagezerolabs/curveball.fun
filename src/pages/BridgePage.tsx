@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { formatEther, formatUnits } from "viem";
 import { useBalance, useSwitchChain } from "wagmi";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import type { Navigate } from "../types";
+import { useWalletAuth } from "../lib/useWalletAuth";
 import {
   bridgeSources,
+  assetSymbol,
+  bridgeAmount,
   destinationFor,
-  ethAmount,
+  usdcTokens,
+  type BridgeAsset as BridgeAssetKind,
   type BridgeStatus,
 } from "../bridge/model";
 import { useBridge } from "../bridge/useBridge";
@@ -17,8 +20,8 @@ import "./bridge.css";
 
 const labels: Record<BridgeStatus, string> = {
   PENDING: "Waiting for the source transaction",
-  IN_PROGRESS: "Your ETH is on its way",
-  COMPLETED: "Your ETH has arrived",
+  IN_PROGRESS: "Your asset is on its way",
+  COMPLETED: "Your asset has arrived",
   FAILED: "The bridge could not complete",
   EXPIRED: "The route expired. Check your wallet activity",
   REFUNDING: "A refund is in progress",
@@ -32,17 +35,21 @@ function eth(wei: string | bigint) {
     Number(formatEther(BigInt(wei))),
   );
 }
+function amount(value: string | bigint, asset: BridgeAssetKind) {
+  return asset === "ETH" ? eth(value) : new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(Number(formatUnits(BigInt(value), 6)));
+}
 
 export function BridgePage({ navigate }: { navigate: Navigate }) {
   const bridge = useBridge();
   const [panel, setPanel] = useState<"review" | "transfer" | "details" | null>(
     null,
   );
-  const { openConnectModal } = useConnectModal();
+  const { ready: walletReady, authenticated, login } = useWalletAuth();
   const { switchChainAsync, isPending: switching } = useSwitchChain();
   const balance = useBalance({
     address: bridge.address,
     chainId: bridge.source,
+    token: bridge.asset === "USDC" ? usdcTokens[bridge.source] : undefined,
     query: { enabled: Boolean(bridge.address), refetchInterval: 15000 },
   });
   const destination = destinationFor(bridge.source);
@@ -50,6 +57,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
   const destinationBalance = useBalance({
     address: bridge.address,
     chainId: destination,
+    token: bridge.asset === "USDC" ? usdcTokens[destination] : undefined,
     query: {
       enabled: Boolean(bridge.address),
       refetchInterval: bridge.pending ? 10000 : false,
@@ -75,8 +83,8 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
     if (pending?.quoteId && !bridge.busy) setPanel("transfer");
   }, [pending?.quoteId, bridge.busy]);
   return (
-    <main className="page-main wrap bridge-page" aria-label="Bridge ETH">
-      <section className="bridge-card" aria-label="Bridge ETH">
+    <main className="page-main wrap bridge-page" aria-label="Bridge assets">
+      <section className="bridge-card" aria-label="Bridge assets">
         {bridge.config.isPending ? (
           <p role="status">Checking bridge availability…</p>
         ) : bridge.config.isError ? (
@@ -110,6 +118,10 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
           }
           className="bridge-fields"
         >
+          <div className="bridge-asset-tabs" role="group" aria-label="Asset to bridge">
+            <button type="button" aria-pressed={bridge.asset === "ETH"} onClick={() => bridge.setAsset("ETH")}>ETH</button>
+            <button type="button" aria-pressed={bridge.asset === "USDC"} onClick={() => bridge.setAsset("USDC")}>USDC</button>
+          </div>
           <section className="bridge-transfer-panel" aria-label="You pay">
             <div className="bridge-amount-heading">
               <label htmlFor="bridge-amount">You pay</label>
@@ -117,9 +129,9 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 Balance:{" "}
                 {bridge.address
                   ? balance.data
-                    ? `${eth(balance.data.value)} ETH`
+                    ? `${amount(balance.data.value, bridge.asset)} ${assetSymbol(bridge.asset, bridge.source)}`
                     : "Checking…"
-                  : "— ETH"}
+                  : `— ${assetSymbol(bridge.asset, bridge.source)}`}
               </span>
             </div>
             <div className="bridge-token-row">
@@ -135,6 +147,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
               />
               <BridgeNetworkSelect
                 value={bridge.source}
+                asset={bridge.asset}
                 disabled={!bridge.enabled || bridge.busy || bridge.unresolved || Boolean(bridge.pending)}
                 onChange={bridge.setSource}
               />
@@ -143,15 +156,26 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
               Leave ETH on {source.name} for network fees.
             </p>
           </section>
-          <button className="bridge-direction" type="button" aria-label="Reverse bridge direction" title="Reverse bridge direction" onClick={() => bridge.setSource(bridge.source === 4153 ? 1 : 4153)}>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M10 3v14m-5-5 5 5 5-5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+          <button
+            className="bridge-direction"
+            type="button"
+            aria-label="Reverse bridge direction"
+            title="Reverse bridge direction"
+            onClick={() => bridge.setSource(bridge.source === 4153 ? 1 : 4153)}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 16V4m-3 3 3-3 3 3" />
+              <path d="M14 4v12m-3-3 3 3 3-3" />
             </svg>
           </button>
           <section className="bridge-transfer-panel" aria-label="You receive">
@@ -161,17 +185,17 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 Balance:{" "}
                 {bridge.address
                   ? destinationBalance.data
-                    ? `${eth(destinationBalance.data.value)} ETH`
+                    ? `${amount(destinationBalance.data.value, bridge.asset)} ${assetSymbol(bridge.asset, destination)}`
                     : "Checking…"
-                  : "— ETH"}
+                  : `— ${assetSymbol(bridge.asset, destination)}`}
               </span>
             </div>
             <div className="bridge-token-row">
-              <output className={`bridge-output${route && eth(route.outputAmount).length > 7 ? " bridge-long-amount" : ""}`} aria-live="polite">
-                {route ? eth(route.outputAmount) : "0"}
+              <output className={`bridge-output${route && amount(route.outputAmount, route.asset).length > 7 ? " bridge-long-amount" : ""}`} aria-live="polite">
+                {route ? amount(route.outputAmount, route.asset) : "0"}
               </output>
               <div className="bridge-token-selector bridge-token-destination">
-                <BridgeAsset network={destinationName} />
+                <BridgeAsset network={destinationName} asset={bridge.asset} />
               </div>
             </div>
             <p className="bridge-recipient">
@@ -202,10 +226,10 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
           <button
             className="bridge-primary"
             type="button"
-            disabled={!bridge.enabled}
-            onClick={() => openConnectModal?.()}
+            disabled={!bridge.enabled || !walletReady || authenticated}
+            onClick={login}
           >
-            Connect wallet
+            {authenticated ? "Connecting session…" : "Connect wallet"}
           </button>
         ) : (
           <div className="bridge-submit-actions">
@@ -215,7 +239,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 type="button"
                 disabled={
                   !bridge.enabled ||
-                  !ethAmount(bridge.amount) ||
+                  !bridgeAmount(bridge.amount, bridge.asset) ||
                   bridge.quoting ||
                   bridge.busy ||
                   Boolean(pending) ||
@@ -242,7 +266,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 }
                 onClick={() => setPanel("review")}
               >
-                {bridge.busy ? "Confirm in your wallet…" : "Review bridge"}
+                {bridge.busy ? bridge.busyStep : "Review bridge"}
               </button>
             )}
           </div>
@@ -316,7 +340,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                 ? "Check amounts and fees."
                 : panel === "transfer"
                   ? "Track your transfer. You can close this window and check again later."
-                  : `Send ETH from ${source.name} to the same wallet on ${destinationName}.`}
+                  : `Send ${assetSymbol(bridge.asset, bridge.source)} from ${source.name} to the same wallet on ${destinationName}.`}
             </Dialog.Description>
             {panel === "review" && (
               <>
@@ -325,11 +349,11 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                     <div className="bridge-review-amounts">
                       <div>
                         <span>Pay · {source.name}</span>
-                        <strong>{eth(route.inputAmount)} ETH</strong>
+                        <strong>{amount(route.inputAmount, route.asset)} {assetSymbol(route.asset, route.sourceChainId)}</strong>
                       </div>
                       <div>
                         <span>Receive · {destinationName}</span>
-                        <strong>{eth(route.outputAmount)} ETH</strong>
+                        <strong>{amount(route.outputAmount, route.asset)} {assetSymbol(route.asset, route.destinationChainId)}</strong>
                       </div>
                     </div>
                     <label htmlFor="bridge-route">Route</label>
@@ -342,7 +366,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                     <dl>
                       <div>
                         <dt>Minimum received</dt>
-                        <dd>{eth(route.minAmountOut)} ETH</dd>
+                        <dd>{amount(route.minAmountOut, route.asset)} {assetSymbol(route.asset, route.destinationChainId)}</dd>
                       </div>
                       <div>
                         <dt>Slippage</dt>
@@ -360,6 +384,8 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                         <dt>Network fee · est.</dt>
                         <dd>{eth(route.gasFee)} ETH</dd>
                       </div>
+                      {route.approval && <div><dt>USDC approval</dt><dd>Exact amount, separate wallet confirmation</dd></div>}
+                      <div><dt>Recipient</dt><dd><code>{route.address.slice(0, 6)}…{route.address.slice(-4)}</code> on {destinationName}</dd></div>
                       <div>
                         <dt>Arrival</dt>
                         <dd>~{Math.ceil(route.estimatedSeconds)} sec</dd>
@@ -374,7 +400,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                       </div>
                     </dl>
                     <p>
-                      Bridge fees included. Network fee paid separately.
+                      Bridge fees included. Network fees are paid in ETH on {source.name}{route.approval ? " for both approval and bridging" : ""}.
                     </p>
                   </div>
                 )}
@@ -409,7 +435,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                       onClick={() => void bridge.submit()}
                     >
                       {bridge.busy
-                        ? "Confirm in your wallet…"
+                        ? bridge.busyStep
                         : bridge.expired
                           ? "Quote expired"
                           : "Confirm bridge"}
@@ -436,7 +462,7 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
                         : labels[status?.status ?? "UNKNOWN"]}
                     </h3>
                     <p>
-                      {eth(pending.inputAmount)} ETH · {savedSource?.name} to {savedDestination?.name}
+                      {amount(pending.inputAmount, pending.asset ?? "ETH")} {assetSymbol(pending.asset ?? "ETH", pending.sourceChainId)} · {savedSource?.name} to {savedDestination?.name}
                     </p>
                     {!finished && (
                       <p>
@@ -530,13 +556,12 @@ export function BridgePage({ navigate }: { navigate: Navigate }) {
             {panel === "details" && (
               <div className="bridge-explanation">
                 <p>
-                  Choose a source network and enter your ETH amount. Get a quote
+                  Choose ETH or USDC and a source network. Enter an amount and get a quote
                   to review the minimum received, fees, and estimated arrival
                   time.
                 </p>
                 <p>
-                  Keep some ETH on the source network for gas. Funds arrive as
-                  native ETH on {destinationName}.
+                  Keep ETH on the source network for gas. USDC arrives on RISE as USDC.e; ETH arrives as native ETH. The connected wallet receives the funds.
                 </p>
                 <p>
                   Routing is provided by Bungee. Transfers use real mainnet

@@ -19,6 +19,12 @@ The in-scope production contracts are:
 
 The `scripts/CurveDeploy.sol`, `scripts/Deploy.s.sol`, and `scripts/DeployIcarusSwap.s.sol` files are included because constructor ordering, address prediction, singleton wiring, network parameters, and authority preflight checks are security-relevant. Everything under `test/` is supporting test code rather than production scope.
 
+## USDC.e markets
+
+The additive USDC.e contract layer uses `CurveUsdcLaunchpad` and `CurveUsdcBuybackTreasury`, with fresh instances of the existing escrow, locker and swap adapter. The quote asset is fixed to RISE mainnet USDC.e. Buyback fees continue to buy and burn the original CURVE token through USDC.e-to-WETH conversion.
+
+See [the contract design and integration status](../docs/plans/2026-12-10-usdc-markets.md). Run `make test-usdc` for unit and fuzz tests, or `RISE_MAINNET_RPC_URL=<url> make test-usdc-fork` for the pinned mainnet fork. The app, indexer and keeper still use the existing WETH deployment.
+
 ## Documentation
 
 The auditor documentation starts at [`docs/README.md`](docs/README.md):

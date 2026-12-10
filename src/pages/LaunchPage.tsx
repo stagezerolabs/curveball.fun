@@ -153,7 +153,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const [metadataRetry, setMetadataRetry] = useState(0);
   const [imageError, setImageError] = useState("");
   const { address } = useAccount();
-  const { ready: walletReady, login } = useWalletAuth();
+  const { ready: walletReady, authenticated, login } = useWalletAuth();
   const launchpadRead = {
     address: launchpadAddress ?? undefined,
     abi: curveLaunchpadAbi,
@@ -947,9 +947,10 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               <button
                 className="launch-button"
                 type={address ? "submit" : "button"}
-                onClick={!address ? login : undefined}
+                onClick={!address && !authenticated ? login : undefined}
                 disabled={
                   !walletReady ||
+                  (authenticated && !address) ||
                   isPending ||
                   (Boolean(address) && (!canCreate || !formReady))
                 }
@@ -957,7 +958,9 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                 {isPending
                   ? "Launching…"
                   : !address
-                    ? "Connect wallet to launch"
+                    ? authenticated
+                      ? "Connecting session…"
+                      : "Connect wallet to launch"
                     : artworkStatus === "uploading"
                       ? "Uploading artwork…"
                       : artworkStatus === "publishing"
