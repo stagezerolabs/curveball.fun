@@ -5,7 +5,6 @@ import type { Address } from "viem";
 import { useBalance, useReadContract, useDisconnect } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import { activeChainId, launchpadAddress } from "../lib/web3";
-import { officialRiseBridgeUrl } from "../bridge/official";
 import { AccountBalances } from "./AccountBalances";
 import type { Navigate } from "../types";
 
@@ -88,14 +87,15 @@ export function AccountPopover({
 
             <nav className="account-popover-links" aria-label="Account">
               {activeChainId === 4153 && (
-                <a
-                  href={officialRiseBridgeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setOpen(false)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate("bridge");
+                  }}
                 >
                   Bridge to RISE
-                </a>
+                </button>
               )}
               <button
                 type="button"

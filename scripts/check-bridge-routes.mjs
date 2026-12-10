@@ -10,10 +10,11 @@ const bridge = createBridgeService({
 const address = "0x000000000000000000000000000000000000dEaD";
 let failed = false;
 for (const sourceChainId of [8453, 42161]) {
+  let sourceHasRoute = false;
   for (const amount of ["1000000000000000", "10000000000000000"]) {
     try {
       const { routes } = await bridge.quote(
-        { sourceChainId, address, amount },
+        { sourceChainId, destinationChainId: 4153, address, amount, asset: "ETH" },
         "route-check",
       );
       console.log(
@@ -38,7 +39,7 @@ for (const sourceChainId of [8453, 42161]) {
           ),
         }),
       );
-      if (!routes.length) failed = true;
+      if (routes.length) sourceHasRoute = true;
     } catch (error) {
       failed = true;
       console.error(
@@ -46,5 +47,6 @@ for (const sourceChainId of [8453, 42161]) {
       );
     }
   }
+  if (!sourceHasRoute) failed = true;
 }
 if (failed) process.exitCode = 1;

@@ -273,7 +273,7 @@ button {
   margin: 14px -8px -8px;
   padding-top: 6px;
 }
-.account-popover-links > :is(button, a) {
+.account-popover-links > button {
   align-items: center;
   background: transparent;
   border: 0;
@@ -287,12 +287,11 @@ button {
   min-height: 40px;
   padding: 0 10px;
   text-align: left;
-  text-decoration: none;
   transition:
     background-color 100ms ease-out,
     color 100ms ease-out;
 }
-.account-popover-links > :is(button, a):hover {
+.account-popover-links > button:hover {
   background: var(--raise);
 }
 .account-popover-links > .account-popover-logout {
@@ -508,7 +507,7 @@ button {
 }
 @media (prefers-reduced-motion: reduce) {
   .account-popover,
-  .account-popover-links > :is(button, a),
+  .account-popover-links > button,
   .notifications-popover,
   .notifications-popover-list li > a,
   .notifications-popover-state button,

@@ -1,5 +1,5 @@
 import { parseEther } from "viem";
-import { officialRiseBridgeUrl } from "../bridge/official";
+import { routeHref } from "../app/routeTree";
 import { NATIVE_GAS_RESERVE } from "../sdk/sdk";
 
 export type BuyFundingState = Readonly<{
@@ -46,7 +46,7 @@ export function TradeFundingStatus({
       <p className="trade-hint warn" role="alert">
         Not enough ETH to cover this buy and network fees.
         {showBridge && (
-          <> <a href={officialRiseBridgeUrl} target="_blank" rel="noopener noreferrer">Bridge ETH to RISE</a></>
+          <> <a href={routeHref("bridge")}>Bridge ETH to RISE</a></>
         )}
       </p>
     );

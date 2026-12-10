@@ -16,7 +16,6 @@ import { useNotifications } from "../social/useNotifications";
 import { useTraderName } from "../social/useTraderName";
 import type { Theme } from "../lib/theme";
 import { activeChainId } from "../lib/web3";
-import { officialRiseBridgeUrl } from "../bridge/official";
 import { AccountPopover } from "./AccountPopover";
 
 const RISK_NOTICE_DISMISSED_KEY = "curveball:risk-notice-dismissed";
@@ -362,15 +361,14 @@ export function Header({
         Dashboard
       </AppLink>
       {activeChainId === 4153 && (
-        <a
-          className="nav-link"
-          href={officialRiseBridgeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Bridge on RISE (opens in a new tab)"
+        <AppLink
+          className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
+          route="bridge"
+          navigate={go}
+          aria-current={routeId === "bridge" ? "page" : undefined}
         >
           Bridge
-        </a>
+        </AppLink>
       )}
       {isAdmin && (
         <AppLink
@@ -457,15 +455,14 @@ export function Header({
             Pulse
           </AppLink>
           {activeChainId === 4153 && (
-            <a
-              className="nav-link"
-              href={officialRiseBridgeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Bridge on RISE (opens in a new tab)"
+            <AppLink
+              className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
+              route="bridge"
+              navigate={go}
+              aria-current={routeId === "bridge" ? "page" : undefined}
             >
               Bridge
-            </a>
+            </AppLink>
           )}
           {isAdmin && (
             <AppLink
