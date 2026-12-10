@@ -20,6 +20,8 @@ export function createBuybackActions({
   now,
   send,
   retry,
+  minConversionWeth,
+  conversionCooldownMs,
 }) {
   function skipReason(receipt) {
     for (const log of receipt.logs) {
@@ -49,8 +51,13 @@ export function createBuybackActions({
       constants.buybackTreasury,
       buybackAbi,
       token,
+      minConversionWeth,
     );
     if (!receipt) return;
+    if (receipt.belowMinimum) {
+      retry.coolDown(key, conversionCooldownMs);
+      return;
+    }
     const skipped = skipReason(receipt);
     // A skipped conversion spends nothing, so retry after one hour.
     if (skipped)
@@ -60,7 +67,7 @@ export function createBuybackActions({
         `Buyback skipped (${skipped})`,
         SKIPPED_BUYBACK_RETRY_MS,
       );
-    else retry.clearBackOff(key);
+    else retry.coolDown(key, conversionCooldownMs);
   }
 
   async function runCurveBuyback() {

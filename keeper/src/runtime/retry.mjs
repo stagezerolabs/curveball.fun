@@ -23,9 +23,14 @@ export function createRetryPolicy({ now, logger }) {
     failures.delete(key);
   }
 
+  function coolDown(key, delayMs) {
+    failures.delete(key);
+    retryAfter.set(key, now() + delayMs);
+  }
+
   function canAttempt(key, at = now()) {
     return (retryAfter.get(key) ?? 0) <= at;
   }
 
-  return { backOff, clearBackOff, canAttempt };
+  return { backOff, clearBackOff, coolDown, canAttempt };
 }
