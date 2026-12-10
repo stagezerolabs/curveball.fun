@@ -55,3 +55,23 @@ test("a mined transaction returns its receipt", async () => {
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].args, [token]);
 });
+
+test("a conversion below the minimum is never submitted", async () => {
+  let writes = 0;
+  const sender = createTransactionSender({
+    publicClient: {
+      getTransactionCount: async () => 1,
+      simulateContract: async () => ({ request: {}, result: 2n }),
+    },
+    walletClient: {
+      account,
+      writeContract: async () => { writes++; },
+    },
+    logger: { info() {} },
+  });
+
+  assert.deepEqual(await sender("convert", launchpad, [], token, 3n), {
+    belowMinimum: true,
+  });
+  assert.equal(writes, 0);
+});

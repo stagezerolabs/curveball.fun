@@ -31,6 +31,7 @@ export function harness({
   buybackSkips = false,
   quoteBudget = 0n,
   curveTarget = zeroAddress,
+  conversionQuote = 2_500_000_000_000_000n,
 }) {
   const writes = [];
   const marketStruct = () => ({
@@ -81,7 +82,7 @@ export function harness({
           functionName: "graduate",
           message: "graduate reverts",
         });
-      return { request: { functionName } };
+      return { request: { functionName }, result: functionName === "convert" ? conversionQuote : undefined };
     },
     waitForTransactionReceipt: async () => ({
       status: "success",

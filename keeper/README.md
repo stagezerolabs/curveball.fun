@@ -29,6 +29,8 @@ All tests live under `test/`, grouped to match the feature and runtime modules. 
 
 A swap that emits `SwapSkipped` (too few TWAP observations, Icarus paused, or the price outside the band) spends nothing, so the keeper backs off for one hour, then doubles up to six hours. Failed actions retry after a minute, doubling to the same cap.
 
+Before converting a market's fee tokens, the keeper simulates the transaction and requires at least `KEEPER_MIN_CONVERSION_WETH` WETH in expected proceeds (default `0.0025`). A successful conversion waits `KEEPER_CONVERSION_COOLDOWN_MS` before that market can convert again (default one hour). A below-minimum simulation also waits for that interval before checking again. Graduation and shared CURVE buybacks continue on their own schedules.
+
 The keeper also runs the shared CURVE buyback when its global WETH budget is funded and the target is set. The treasury owner can trigger it immediately; a non-owner keeper waits until one day after the last successful buyback. The worker requires an escrow with a buyback treasury and fails its initial read on incompatible deployments.
 
 ## Run on a VPS

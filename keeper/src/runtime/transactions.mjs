@@ -4,7 +4,7 @@ export function createTransactionSender({
   walletClient,
   logger,
 }) {
-  return async function send(functionName, address, abi, token) {
+  return async function send(functionName, address, abi, token, minResult) {
     // This wallet sends one transaction at a time to preserve nonce order.
     const [latest, pending] = await Promise.all([
       publicClient.getTransactionCount({
@@ -17,13 +17,15 @@ export function createTransactionSender({
       }),
     ]);
     if (pending > latest) return null;
-    const { request } = await publicClient.simulateContract({
+    const { request, result } = await publicClient.simulateContract({
       account: walletClient.account,
       address,
       abi,
       functionName,
       args: token ? [token] : [],
     });
+    if (minResult !== undefined && result < minResult)
+      return { belowMinimum: true };
     const hash = await walletClient.writeContract(request);
     logger.info(`${functionName} submitted for ${token}: ${hash}`);
     const receipt = await publicClient.waitForTransactionReceipt({

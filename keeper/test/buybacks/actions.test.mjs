@@ -33,6 +33,38 @@ test("a completed conversion empties the market credit", async () => {
   assert.deepEqual(writes, ["convert"]);
 });
 
+test("a below-minimum conversion is not submitted", async () => {
+  const buyback = { ...idleBuyback, balance: 5n };
+  const { keeper, writes, advance } = harness({
+    market: { state: "graduated", soldOut: true },
+    buyback,
+    conversionQuote: 2_500_000_000_000_000n - 1n,
+  });
+  await keeper.tick();
+  advance(3_599_999);
+  await keeper.tick();
+  assert.deepEqual(writes, []);
+  advance(1);
+  await keeper.tick();
+  assert.deepEqual(writes, []);
+});
+
+test("a successful conversion waits one hour before another", async () => {
+  const buyback = { ...idleBuyback, balance: 5n };
+  const { keeper, writes, advance } = harness({
+    market: { state: "graduated", soldOut: true },
+    buyback,
+  });
+  await keeper.tick();
+  buyback.balance = 5n;
+  advance(3_599_999);
+  await keeper.tick();
+  assert.deepEqual(writes, ["convert"]);
+  advance(1);
+  await keeper.tick();
+  assert.deepEqual(writes, ["convert", "convert"]);
+});
+
 test("a shared CURVE buyback runs once when stale", async () => {
   const { keeper, writes, advance } = harness({
     market: { state: "graduated", soldOut: true },

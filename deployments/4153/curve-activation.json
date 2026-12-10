@@ -1,0 +1,8 @@
+{
+  "chainId": 4153,
+  "version": "oracle-v3",
+  "launchpad": "0xC2C337301303d8bE4803042425aA5A325d30e6d7",
+  "buybackTreasury": "0x402524223D629A7bf59b94DB0798a6D4995d5B0E",
+  "curveToken": "0x65014eDD6ea4A53152780742360Fb4685Abab689",
+  "pool": "0x79D88ddf6b20424CB735886405Fe17852995B620"
+}
