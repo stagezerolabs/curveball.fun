@@ -134,7 +134,7 @@ export function App() {
     case "bridge":
       page = (
         <Suspense fallback={<PageFallback />}>
-          <BridgePage navigate={navigate} />
+          <BridgePage />
         </Suspense>
       );
       break;
