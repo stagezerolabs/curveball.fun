@@ -9616,12 +9616,12 @@ img.profile-hero-avatar {
   display: grid;
   gap: 16px;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   margin: 0;
   padding: 20px 24px;
 }
 .market-detail-activity.is-graduated {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .market-detail-activity div {
   min-width: 0;

@@ -302,10 +302,6 @@ export function MarketHeader({
           </dd>
         </div>
         <div>
-          <dt>AGE</dt>
-          <dd>{formatMarketAge(token.createdAt)}</dd>
-        </div>
-        <div>
           <dt>TXNS</dt>
           <dd>{formatMarketCount(activityStats?.transactions)}</dd>
         </div>
