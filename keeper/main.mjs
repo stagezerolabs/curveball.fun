@@ -8,6 +8,7 @@ import {
   getAddress,
   http,
   isAddress,
+  parseUnits,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createBuybackActions } from "./src/features/buybacks/actions.mjs";
@@ -29,6 +30,8 @@ const STATUS_CONCURRENCY = 8;
 // checks current status whenever the market is read.
 const TRADING_POLL_MS = 60_000;
 const IDLE_BUYBACK_POLL_MS = 10 * 60_000;
+const DEFAULT_MIN_CONVERSION_WETH = 2_500_000_000_000_000n;
+const DEFAULT_CONVERSION_COOLDOWN_MS = 3_600_000;
 
 async function mapConcurrent(items, limit, task) {
   const results = new Array(items.length);
@@ -55,6 +58,8 @@ export function createGraduationKeeper({
   deploymentBlock,
   logger = console,
   now = Date.now,
+  minConversionWeth = DEFAULT_MIN_CONVERSION_WETH,
+  conversionCooldownMs = DEFAULT_CONVERSION_COOLDOWN_MS,
 }) {
   const catalog = createMarketCatalog({
     publicClient,
@@ -89,6 +94,8 @@ export function createGraduationKeeper({
           now,
           send,
           retry,
+          minConversionWeth,
+          conversionCooldownMs,
         }),
       };
     }
@@ -174,6 +181,13 @@ export async function main() {
   const chainId = Number(required("KEEPER_CHAIN_ID"));
   const deploymentBlock = BigInt(required("KEEPER_DEPLOYMENT_BLOCK"));
   const intervalMs = Number(process.env.KEEPER_POLL_INTERVAL_MS || 10_000);
+  const minConversionWeth = parseUnits(
+    process.env.KEEPER_MIN_CONVERSION_WETH || "0.0025",
+    18,
+  );
+  const conversionCooldownMs = Number(
+    process.env.KEEPER_CONVERSION_COOLDOWN_MS || 3_600_000,
+  );
   if (
     !isAddress(launchpad) ||
     !/^0x[0-9a-fA-F]{64}$/.test(privateKey) ||
@@ -181,7 +195,10 @@ export async function main() {
     chainId <= 0 ||
     deploymentBlock < 0n ||
     !Number.isSafeInteger(intervalMs) ||
-    intervalMs < 1_000
+    intervalMs < 1_000 ||
+    minConversionWeth <= 0n ||
+    !Number.isSafeInteger(conversionCooldownMs) ||
+    conversionCooldownMs < 1_000
   ) {
     throw new Error("Invalid keeper configuration.");
   }
@@ -205,6 +222,8 @@ export async function main() {
     walletClient,
     launchpad: getAddress(launchpad),
     deploymentBlock,
+    minConversionWeth,
+    conversionCooldownMs,
   });
   let stopping = false;
   process.on("SIGINT", () => {

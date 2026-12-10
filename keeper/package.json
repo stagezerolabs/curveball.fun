@@ -10,7 +10,7 @@
     "test": "node --test test/*.test.mjs test/*/*.test.mjs"
   },
   "dependencies": {
-    "@sentry/node": "^11.8.0",
-    "viem": "2.57.3"
+    "@sentry/node": "11.25.0",
+    "viem": "2.58.10"
   }
 }
