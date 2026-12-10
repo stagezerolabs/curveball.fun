@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, CandlestickChart, LineChart } from "echarts/charts";
 import {
   DataZoomComponent,
   GridComponent,
@@ -28,7 +28,10 @@ import {
   type TradePoint,
   type TradeLogValues,
 } from "../lib/marketChart";
-import { buildMarketChartOptions } from "../lib/marketChartOptions";
+import {
+  buildMarketChartOptions,
+  type MarketChartStyle,
+} from "../lib/marketChartOptions";
 import {
   candlePriceChange,
   fetchMarketCandles,
@@ -39,6 +42,7 @@ import type { Navigate, Token } from "../types";
 
 echarts.use([
   BarChart,
+  CandlestickChart,
   LineChart,
   DataZoomComponent,
   GridComponent,
@@ -209,6 +213,7 @@ export function MarketChart({
   const [points, setPoints] = useState<TradePoint[]>([]);
   const [rpcTrades, setRpcTrades] = useState<TradeActivity[]>([]);
   const [interval, setInterval] = useState(60);
+  const [chartStyle, setChartStyle] = useState<MarketChartStyle>("line");
   const [rpcLoading, setRpcLoading] = useState(true);
   const [rpcError, setRpcError] = useState("");
   const [themeVersion, setThemeVersion] = useState(0);
@@ -356,7 +361,9 @@ export function MarketChart({
         },
         interval,
         usdPerEth,
+        chartStyle,
       ),
+      { replaceMerge: ["series"] },
     );
     // Don't yank the market cap readout back to the latest candle while the user is
     // examining an earlier bar; a fresh poll shouldn't disturb an active hover.
@@ -366,7 +373,7 @@ export function MarketChart({
       setHover(candles[candles.length - 1]);
     }
     return undefined;
-  }, [candles, interval, themeVersion, usdPerEth]);
+  }, [candles, interval, chartStyle, themeVersion, usdPerEth]);
 
   return (
     <>
@@ -392,22 +399,53 @@ export function MarketChart({
               </dd>
             </div>
           </dl>
-          <div
-            className="chart-intervals"
-            role="group"
-            aria-label="Chart interval"
-          >
-            {INTERVALS.map((item) => (
+          <div className="market-chart-controls">
+            <div
+              className="chart-intervals"
+              role="group"
+              aria-label="Chart interval"
+            >
+              {INTERVALS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={interval === item.seconds ? "active" : ""}
+                  aria-pressed={interval === item.seconds}
+                  onClick={() => setInterval(item.seconds)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="chart-style-switch" role="group" aria-label="Chart style">
               <button
-                key={item.label}
                 type="button"
-                className={interval === item.seconds ? "active" : ""}
-                aria-pressed={interval === item.seconds}
-                onClick={() => setInterval(item.seconds)}
+                className={chartStyle === "line" ? "active" : ""}
+                aria-label="Line chart"
+                aria-pressed={chartStyle === "line"}
+                title="Line chart"
+                onClick={() => setChartStyle("line")}
               >
-                {item.label}
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="m2 14 4-4 3 2 4-7 5 3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
-            ))}
+              <button
+                type="button"
+                className={chartStyle === "candles" ? "active" : ""}
+                aria-label="Candlestick chart"
+                aria-pressed={chartStyle === "candles"}
+                title="Candlestick chart"
+                onClick={() => setChartStyle("candles")}
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M5 2v3m0 8v5m5-16v5m0 8v3m5-16v2m0 9v5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  <rect x="3" y="5" width="4" height="8" rx=".7" stroke="currentColor" strokeWidth="1.4" />
+                  <rect x="8" y="7" width="4" height="8" rx=".7" stroke="currentColor" strokeWidth="1.4" />
+                  <rect x="13" y="4" width="4" height="9" rx=".7" stroke="currentColor" strokeWidth="1.4" />
+                </svg>
+              </button>
+            </div>
           </div>
         </header>
         <div className="market-chart-stage">

@@ -26,6 +26,31 @@ describe("market chart options", () => {
     expect(options.series[1].yAxisIndex).toBe(1);
   });
 
+  test("draws OHLC candles with the same volume and current market cap", () => {
+    const options = buildMarketChartOptions(
+      [
+        { time: 60, open: 2, high: 4, low: 1, close: 3, volume: 7 },
+        { time: 120, open: 3, high: 5, low: 2, close: 2, volume: 9 },
+      ],
+      colors,
+      60,
+      2_000,
+      "candles",
+    );
+
+    expect(options.series[0].type).toBe("candlestick");
+    expect(options.series[0].data).toEqual([
+      [2, 3, 1, 4],
+      [3, 2, 2, 5],
+    ]);
+    expect(options.series[0].itemStyle).toMatchObject({
+      color: colors.lime,
+      color0: colors.orange,
+    });
+    expect(options.series[0].markLine?.label.formatter).toBe("$4K");
+    expect(options.series[1].data).toEqual([7, 9]);
+  });
+
   test("labels daily candles with dates", () => {
     const options = buildMarketChartOptions(
       [{ time: 1_728_000, open: 2, high: 2, low: 2, close: 2, volume: 1 }],

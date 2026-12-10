@@ -7,6 +7,8 @@ type ChartColors = {
   orange: string;
 };
 
+export type MarketChartStyle = "line" | "candles";
+
 function formatMarketCap(value: number, usdPerEth?: number | null) {
   if (!Number.isFinite(value)) return "—";
   if (usdPerEth && Number.isFinite(usdPerEth)) {
@@ -26,11 +28,34 @@ export function buildMarketChartOptions(
   colors: ChartColors,
   intervalSeconds = 60,
   usdPerEth?: number | null,
+  chartStyle: MarketChartStyle = "line",
 ) {
   const times = candles.map((candle) => candle.time);
   const latest = candles.at(-1);
   const axisLine = { show: false };
   const axisTick = { show: false };
+  const latestMarker = latest
+    ? {
+        symbol: "none",
+        silent: true,
+        lineStyle: {
+          color: colors.lime,
+          type: "dashed" as const,
+          width: 1,
+          opacity: 0.65,
+        },
+        label: {
+          show: true,
+          position: "end" as const,
+          formatter: formatMarketCap(latest.close, usdPerEth),
+          color: "#10170f",
+          backgroundColor: colors.lime,
+          padding: [5, 8],
+          borderRadius: 3,
+        },
+        data: [{ yAxis: latest.close }],
+      }
+    : undefined;
 
   return {
     animation: false,
@@ -122,51 +147,49 @@ export function buildMarketChartOptions(
       { type: "inside" as const, xAxisIndex: [0, 1], start: 0, end: 100 },
     ],
     series: [
-      {
-        type: "line" as const,
-        name: "Market cap",
-        data: candles.map((candle) => candle.close),
-        showSymbol: false,
-        symbol: "circle",
-        symbolSize: 6,
-        lineStyle: { color: colors.lime, width: 2 },
-        itemStyle: { color: colors.lime },
-        areaStyle: {
-          color: {
-            type: "linear" as const,
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: `${colors.lime}33` },
-              { offset: 1, color: `${colors.lime}00` },
-            ],
+      chartStyle === "line"
+        ? {
+            type: "line" as const,
+            name: "Market cap",
+            data: candles.map((candle) => candle.close),
+            showSymbol: false,
+            symbol: "circle",
+            symbolSize: 6,
+            lineStyle: { color: colors.lime, width: 2 },
+            itemStyle: { color: colors.lime },
+            areaStyle: {
+              color: {
+                type: "linear" as const,
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: `${colors.lime}33` },
+                  { offset: 1, color: `${colors.lime}00` },
+                ],
+              },
+            },
+            markLine: latestMarker,
+          }
+        : {
+            type: "candlestick" as const,
+            name: "Market cap",
+            data: candles.map((candle) => [
+              candle.open,
+              candle.close,
+              candle.low,
+              candle.high,
+            ]),
+            barMaxWidth: 16,
+            itemStyle: {
+              color: colors.lime,
+              color0: colors.orange,
+              borderColor: colors.lime,
+              borderColor0: colors.orange,
+            },
+            markLine: latestMarker,
           },
-        },
-        markLine: latest
-          ? {
-              symbol: "none",
-              silent: true,
-              lineStyle: {
-                color: colors.lime,
-                type: "dashed" as const,
-                width: 1,
-                opacity: 0.65,
-              },
-              label: {
-                show: true,
-                position: "end" as const,
-                formatter: formatMarketCap(latest.close, usdPerEth),
-                color: "#10170f",
-                backgroundColor: colors.lime,
-                padding: [5, 8],
-                borderRadius: 3,
-              },
-              data: [{ yAxis: latest.close }],
-            }
-          : undefined,
-      },
       {
         type: "bar" as const,
         name: "Volume",
