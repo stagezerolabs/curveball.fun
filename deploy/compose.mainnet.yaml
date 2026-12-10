@@ -4,6 +4,11 @@ name: curveball-mainnet
 services:
   keeper:
     user: "2001:2001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
     environment:
       KEEPER_PRIVATE_KEY_FILE: /run/secrets/keeper_private_key
     secrets:
