@@ -1,4 +1,6 @@
 import { ArrowIcon } from "./ArrowIcon";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { TokenAvatar } from "./TokenAvatar";
 import { formatAddress, formatEthAmount } from "../lib/format.js";
@@ -11,6 +13,7 @@ import type { MarketPriceChange } from "../lib/marketChart";
 import type { MarketPreviewStats } from "../lib/marketPreviewStats";
 import { formatMarketAge, formatMarketCount } from "../lib/marketDisplay";
 import { graduationPercent, graduationStats } from "../lib/graduationStats";
+import { useTraderName } from "../social/useTraderName";
 
 function Socials({ token }: { token: Token }) {
   const links = [
@@ -87,6 +90,30 @@ export function MarketHeader({
   const { quoteRaised, quoteTarget } = graduationStats(token);
   const raisedPercent = graduationPercent(token) ?? 0;
   const status = getMarketDisplayStatus(token);
+  const { label: creatorName } = useTraderName(token.creator);
+  const [copyFeedback, setCopyFeedback] = useState<{
+    kind: "success" | "error";
+    id: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const timeout = window.setTimeout(() => setCopyFeedback(null), 3_000);
+    return () => window.clearTimeout(timeout);
+  }, [copyFeedback]);
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(token.address);
+      setCopyFeedback((previous) => ({
+        kind: "success",
+        id: (previous?.id ?? 0) + 1,
+      }));
+    } catch {
+      setCopyFeedback((previous) => ({
+        kind: "error",
+        id: (previous?.id ?? 0) + 1,
+      }));
+    }
+  }
   const prefersReducedMotion = useReducedMotion();
   const pulseBondingProgress =
     !prefersReducedMotion &&
@@ -131,11 +158,30 @@ export function MarketHeader({
                   <button
                     type="button"
                     className="market-contract-action"
-                    aria-label="Copy token contract address"
-                    title="Copy contract address"
-                    onClick={() => void navigator.clipboard.writeText(token.address)}
+                    aria-label={
+                      copyFeedback?.kind === "success"
+                        ? "Contract address copied"
+                        : "Copy token contract address"
+                    }
+                    title={
+                      copyFeedback?.kind === "success"
+                        ? "Copied"
+                        : "Copy contract address"
+                    }
+                    onClick={() => void copyAddress()}
                   >
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="5" width="10" height="12" rx="1" /><path d="M4 14H3V3h11v1" /></svg>
+                    {copyFeedback?.kind === "success" ? (
+                      <svg
+                        key={copyFeedback.id}
+                        className="market-copy-confirmed"
+                        viewBox="0 0 20 20"
+                        aria-hidden="true"
+                      >
+                        <path d="m3.5 10 4.2 4.2L16.5 5" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="5" width="10" height="12" rx="1" /><path d="M4 14H3V3h11v1" /></svg>
+                    )}
                   </button>
                   <a
                     className="market-contract-action"
@@ -148,7 +194,7 @@ export function MarketHeader({
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4h5v5M16 4l-8 8M15 12v3.5A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5H8" /></svg>
                   </a>
                 </span>
-                <span className="market-created-by">by <AppLink route="trader" params={{ address: token.creator }} navigate={navigate} title={token.creator}>{formatAddress(token.creator)}</AppLink></span>
+                <span className="market-created-by">by <AppLink route="trader" params={{ address: token.creator }} navigate={navigate} title={token.creator}>{creatorName}</AppLink></span>
                 <span className="market-age">{formatMarketAge(token.createdAt) === "now" ? "just now" : `${formatMarketAge(token.createdAt)} ago`}</span>
               </div>
               <div className="market-identity-row">
@@ -173,6 +219,25 @@ export function MarketHeader({
 
         <Socials token={token} />
       </div>
+      {copyFeedback &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="toast-stack">
+            <div
+              key={copyFeedback.id}
+              className={`trade-toast ${copyFeedback.kind === "success" ? "claim" : "error"}`}
+              role={copyFeedback.kind === "success" ? "status" : "alert"}
+            >
+              <span className="trade-toast-dot" aria-hidden="true" />
+              <span className="trade-toast-text">
+                {copyFeedback.kind === "success"
+                  ? "Contract address copied"
+                  : "Couldn't copy contract address"}
+              </span>
+            </div>
+          </div>,
+          document.body,
+        )}
       <div className="market-headline-stats">
         <dl className="market-stat-summary">
           <div className="market-stat-cap">
