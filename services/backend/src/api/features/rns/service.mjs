@@ -1,6 +1,7 @@
 import { pool } from "../../../platform/db.mjs";
 import { config } from "../../../platform/config.mjs";
 import { limitRnsLookup } from "../../transport/rateLimit.mjs";
+import { resolveVerifiedRnsName } from "./onchain.mjs";
 
 const RNS_CHAIN_ID = 4153;
 const RNS_NAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\.rise$/;
@@ -64,9 +65,27 @@ export async function resolveRns(address, remoteAddress) {
     } else if (response.status !== 404) {
       throw new Error(`RNS request failed (${response.status}).`);
     }
-  } catch {
-    status = "error";
-    expiresAt = new Date(Date.now() + 2 * 60_000);
+  } catch (upstreamError) {
+    try {
+      // Stage0 challenges the production VPS. A single active name whose owner
+      // and resolver address both match is safe to display without its API.
+      const verified = await resolveVerifiedRnsName(address);
+      if (verified) {
+        primaryName = verified.primaryName;
+        status = "resolved";
+        expiresAt = new Date(
+          Math.min(verified.expiry * 1_000, Date.now() + 10 * 60_000),
+        );
+      }
+    } catch (onchainError) {
+      console.error("RNS lookup failed", {
+        address,
+        upstream: upstreamError instanceof Error ? upstreamError.message : String(upstreamError),
+        onchain: onchainError instanceof Error ? onchainError.message : String(onchainError),
+      });
+      status = "error";
+      expiresAt = new Date(Date.now() + 2 * 60_000);
+    }
   }
   await pool.query(
     `INSERT INTO rns_cache (chain_id,address,primary_name,status,resolved_at,expires_at)
