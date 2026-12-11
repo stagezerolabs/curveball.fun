@@ -59,11 +59,6 @@ if (!isAddress(launchpad))
 const admin = required("SOCIAL_ADMIN_ADDRESS");
 if (!isAddress(admin)) throw new Error("SOCIAL_ADMIN_ADDRESS is invalid.");
 const metadata = metadataConfiguration();
-const rnsApiUrl =
-  process.env.SOCIAL_RNS_API_URL?.trim() ||
-  "https://api.stage0.xyz/api/public/rns/resolve/address/";
-if (!rnsApiUrl.startsWith("https://"))
-  throw new Error("SOCIAL_RNS_API_URL must use HTTPS.");
 
 // Defaults match the local stack (RISE testnet 11155931). Set SOCIAL_CHAIN_ID/SOCIAL_RPC_URL
 // explicitly for RISE mainnet (4153, https://rpc.risechain.com).
@@ -96,7 +91,6 @@ export const config = Object.freeze({
   metadataRefreshMs: positiveInteger("SOCIAL_METADATA_REFRESH_MS", 300_000),
   ipfsGateway: metadata.gateway,
   metadataHosts: metadata.hosts,
-  rnsApiUrl: rnsApiUrl.endsWith("/") ? rnsApiUrl : `${rnsApiUrl}/`,
   // "strict" (default) or "preview": the leaderboard rule set to publish and serve.
   leaderboardRules: rulesForProfile(process.env.LEADERBOARD_RULES_PROFILE),
 });

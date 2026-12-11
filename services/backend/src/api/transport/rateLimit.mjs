@@ -44,7 +44,7 @@ export function limitSocialWrite(request, address) {
 // mainnet the private API trusts only the client IP overwritten by its edge. This is a coarse
 // process safety ceiling; the ingress still needs a rate limit and forwarded-IP verification.
 const rnsLookupBuckets = new Map();
-const RNS_LOOKUPS_PER_MINUTE = 120;
+const RNS_LOOKUPS_PER_MINUTE = 600;
 let nextRnsLookupPruneAt = 0;
 
 export function limitRnsLookup(remoteAddress) {

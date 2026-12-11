@@ -294,7 +294,6 @@ export function prepareProductionEnv({
         ],
         ["SOCIAL_IPFS_GATEWAY", social.SOCIAL_IPFS_GATEWAY],
         ["SOCIAL_METADATA_HOSTS", social.SOCIAL_METADATA_HOSTS],
-        ["SOCIAL_RNS_API_URL", social.SOCIAL_RNS_API_URL],
         ["SOCIAL_DB_POOL_SIZE", social.SOCIAL_DB_POOL_SIZE || "10"],
         [
           "SENTRY_DSN",
