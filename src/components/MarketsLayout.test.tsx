@@ -42,6 +42,7 @@ test("graduation feature shows only the top three live coins", () => {
   expect(html).toContain("$C2");
   expect(html).not.toContain("$C1");
   expect(html).toContain("MCAP");
+  expect(html.match(/class="featured-crown"/g)?.length).toBe(1);
 });
 
 test("market cards show creator, changes, volume, liquidity and cap", () => {

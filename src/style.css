@@ -2649,7 +2649,50 @@ select:focus-visible {
   min-height: 188px;
   min-width: 0;
   padding: 24px 28px;
+  position: relative;
   transition: border-color 160ms ease-out;
+}
+.featured-crown {
+  animation: featured-crown-float 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lime) 65%, transparent))
+    drop-shadow(0 9px 8px rgb(0 0 0 / 32%));
+  height: 100px;
+  pointer-events: none;
+  position: absolute;
+  right: 18px;
+  top: -57px;
+  width: 120px;
+  z-index: 1;
+}
+.featured-crown svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+.featured-crown-star {
+  animation: featured-crown-twinkle 2.8s ease-in-out infinite;
+}
+.featured-crown-star-two {
+  animation-delay: -1.1s;
+}
+.featured-crown-star-three {
+  animation-delay: -2s;
+}
+@keyframes featured-crown-float {
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+@keyframes featured-crown-twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .featured-crown,
+  .featured-crown-star {
+    animation: none;
+  }
 }
 .featured-leader:hover,
 .featured-contender:hover {
@@ -2814,6 +2857,12 @@ select:focus-visible {
   font-size: 20px;
 }
 @media (max-width: 720px) {
+  .featured-crown {
+    right: 6px;
+    top: -46px;
+    width: 96px;
+    height: 80px;
+  }
   .featured-leader {
     padding: 20px;
   }
