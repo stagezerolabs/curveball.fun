@@ -360,16 +360,6 @@ export function Header({
       >
         Dashboard
       </AppLink>
-      {activeChainId === 4153 && (
-        <AppLink
-          className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
-          route="bridge"
-          navigate={go}
-          aria-current={routeId === "bridge" ? "page" : undefined}
-        >
-          Bridge
-        </AppLink>
-      )}
       {isAdmin && (
         <AppLink
           className={`nav-link ${adminClass}`}
@@ -454,16 +444,6 @@ export function Header({
           >
             Pulse
           </AppLink>
-          {activeChainId === 4153 && (
-            <AppLink
-              className={`nav-link ${routeId === "bridge" ? "active" : ""}`}
-              route="bridge"
-              navigate={go}
-              aria-current={routeId === "bridge" ? "page" : undefined}
-            >
-              Bridge
-            </AppLink>
-          )}
           {isAdmin && (
             <AppLink
               className={`nav-link ${adminClass}`}
