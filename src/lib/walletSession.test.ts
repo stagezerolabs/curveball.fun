@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { getWalletSession, setWalletSession, signOutWalletSession, restoreWalletSession, parseWalletSession } from "./walletSession";
+import { deferWalletSessionSignOut, getWalletSession, setWalletSession, signOutWalletSession, restoreWalletSession, parseWalletSession } from "./walletSession";
 
 const storageKey = "curveball:wallet-session";
 const session = {
@@ -78,6 +78,41 @@ test("switching wallets clears the previous authenticated identity", async () =>
   setWalletSession(session);
   await signOutWalletSession({ status: "connected", address: "0x2222222222222222222222222222222222222222" });
   expect(getWalletSession()).toBeNull();
+});
+test("a wallet disconnect event after verification does not immediately revoke the session", async () => {
+  globalThis.fetch = Object.assign(async () => new Response("{}"), { preconnect: originalFetch.preconnect });
+  setWalletSession(session);
+  let finish: (() => void) | undefined;
+  let account: { status: "connected" | "disconnected"; address?: string } = { status: "disconnected" };
+  deferWalletSessionSignOut(() => account, (callback) => { finish = callback; });
+  expect(getWalletSession()).toEqual(session);
+  account = { status: "connected", address: session.address };
+  finish?.();
+  expect(getWalletSession()).toEqual(session);
+});
+test("a confirmed wallet change revokes the previous session after the grace period", async () => {
+  globalThis.fetch = Object.assign(async () => new Response("{}"), { preconnect: originalFetch.preconnect });
+  setWalletSession(session);
+  let finish: (() => void) | undefined;
+  deferWalletSessionSignOut(
+    () => ({ status: "connected", address: "0x2222222222222222222222222222222222222222" }),
+    (callback) => { finish = callback; },
+  );
+  expect(getWalletSession()).toEqual(session);
+  finish?.();
+  expect(getWalletSession()).toBeNull();
+});
+test("a delayed wallet event cannot revoke a newer verification", () => {
+  setWalletSession(session);
+  let finish: (() => void) | undefined;
+  deferWalletSessionSignOut(
+    () => ({ status: "disconnected" }),
+    (callback) => { finish = callback; },
+  );
+  const newerSession = { ...session, token: "b".repeat(64) };
+  setWalletSession(newerSession);
+  finish?.();
+  expect(getWalletSession()).toEqual(newerSession);
 });
 test("temporary API and network failures do not require another signature", async () => {
   for (const status of [500, 502, 503]) {

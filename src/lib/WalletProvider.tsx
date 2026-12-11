@@ -15,10 +15,10 @@ import { WalletConnectionNotice } from "./WalletConnectionNotice";
 import { socialApiConfigured } from "../social/config";
 import {
   WalletAuthStatusContext,
+  deferWalletSessionSignOut,
   getWalletSession,
   parseWalletSession,
   restoreWalletSession,
-  signOutWalletSession,
   setWalletSession,
   useWalletSession,
   walletAuthRequest,
@@ -59,7 +59,7 @@ const adapter = createAuthenticationAdapter({
     setWalletSession(next);
     return true;
   },
-  signOut: () => signOutWalletSession(getAccount(wagmiConfig)),
+  signOut: async () => deferWalletSessionSignOut(() => getAccount(wagmiConfig)),
 });
 
 export function WalletProvider({ children }: { children: ReactNode }) {
@@ -93,7 +93,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [session]);
   useEffect(() => {
     if (account.status === "connected" && session && !getWalletSession(address)) {
-      void signOutWalletSession(account);
+      deferWalletSessionSignOut(() => getAccount(wagmiConfig));
     }
   }, [account.status, address, session]);
   useEffect(() => {

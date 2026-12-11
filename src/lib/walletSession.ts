@@ -91,6 +91,21 @@ export async function signOutWalletSession(account: {
   await request;
 }
 
+export function deferWalletSessionSignOut(
+  getAccount: () => {
+    address?: string;
+    status: "connected" | "connecting" | "reconnecting" | "disconnected";
+  },
+  schedule: (callback: () => void, delay: number) => void = setTimeout,
+) {
+  const current = getWalletSession();
+  if (!current) return;
+  schedule(() => {
+    if (getWalletSession()?.token !== current.token) return;
+    void signOutWalletSession(getAccount());
+  }, 3_000);
+}
+
 export async function restoreWalletSession() {
   const current = getWalletSession();
   if (!current) return;
