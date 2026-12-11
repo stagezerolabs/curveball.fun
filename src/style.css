@@ -2656,12 +2656,12 @@ select:focus-visible {
   animation: featured-halo-float 3.4s ease-in-out infinite;
   filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lime) 65%, transparent))
     drop-shadow(0 9px 8px rgb(0 0 0 / 32%));
-  height: 80px;
+  height: 67px;
+  left: calc(50% - 40px);
   pointer-events: none;
   position: absolute;
-  right: 18px;
-  top: -47px;
-  width: 96px;
+  top: -43px;
+  width: 80px;
   z-index: 1;
 }
 .featured-halo svg {
@@ -2719,6 +2719,11 @@ select:focus-visible {
   display: flex;
   gap: 18px;
   min-width: 0;
+}
+.featured-leader-artwork {
+  flex: 0 0 68px;
+  height: 68px;
+  position: relative;
 }
 .featured-leader-identity .token-avatar {
   border-radius: 10px;
@@ -2858,10 +2863,10 @@ select:focus-visible {
 }
 @media (max-width: 720px) {
   .featured-halo {
-    right: 6px;
-    top: -39px;
-    width: 80px;
-    height: 67px;
+    height: 53px;
+    left: calc(50% - 32px);
+    top: -35px;
+    width: 64px;
   }
   .featured-leader {
     padding: 20px;
@@ -2876,6 +2881,10 @@ select:focus-visible {
   .featured-leader-identity {
     gap: 12px;
     grid-area: identity;
+  }
+  .featured-leader-artwork {
+    flex-basis: 52px;
+    height: 52px;
   }
   .featured-leader-identity .token-avatar {
     height: 52px;

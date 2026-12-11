@@ -45,26 +45,28 @@ export function Featured({
           params={{ address: leader.slug ?? leader.address }}
           navigate={navigate}
         >
-          <span className="featured-halo" aria-hidden="true">
-            <svg viewBox="0 0 120 100" fill="none">
-              <defs>
-                <linearGradient id="featured-halo-ring" x1="22" y1="48" x2="99" y2="68" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#9FE746" />
-                  <stop offset="0.48" stopColor="#F3FFA3" />
-                  <stop offset="1" stopColor="#B9F35A" />
-                </linearGradient>
-              </defs>
-              <path className="featured-halo-star featured-halo-star-one" d="M13 29V18M7.5 23.5h11M9 19l8 9M17 19l-8 9" stroke="#DFFF71" strokeWidth="2" strokeLinecap="round" />
-              <path className="featured-halo-star featured-halo-star-two" d="M104 20V9M98.5 14.5h11M100 10l8 9M108 10l-8 9" stroke="#E8FF91" strokeWidth="2" strokeLinecap="round" />
-              <path className="featured-halo-star featured-halo-star-three" d="M111 58v-8M107 54h8" stroke="#C9F85E" strokeWidth="2" strokeLinecap="round" />
-              <ellipse cx="60" cy="55" rx="39" ry="15" transform="rotate(-10 60 55)" stroke="url(#featured-halo-ring)" strokeWidth="9" />
-              <ellipse cx="60" cy="55" rx="39" ry="15" transform="rotate(-10 60 55)" stroke="#F3FFA3" strokeWidth="1.5" />
-              <ellipse cx="60" cy="55" rx="34" ry="10" transform="rotate(-10 60 55)" stroke="#FFFFFF" strokeOpacity=".5" strokeWidth="1.5" />
-            </svg>
-          </span>
           <span className="featured-leader-content">
             <span className="featured-leader-identity">
-              <TokenAvatar token={leader} />
+              <span className="featured-leader-artwork">
+                <TokenAvatar token={leader} />
+                <span className="featured-halo" aria-hidden="true">
+                  <svg viewBox="0 0 120 100" fill="none">
+                    <defs>
+                      <linearGradient id="featured-halo-ring" x1="22" y1="48" x2="99" y2="68" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#9FE746" />
+                        <stop offset="0.48" stopColor="#F3FFA3" />
+                        <stop offset="1" stopColor="#B9F35A" />
+                      </linearGradient>
+                    </defs>
+                    <path className="featured-halo-star featured-halo-star-one" d="M13 29V18M7.5 23.5h11M9 19l8 9M17 19l-8 9" stroke="#DFFF71" strokeWidth="2" strokeLinecap="round" />
+                    <path className="featured-halo-star featured-halo-star-two" d="M104 20V9M98.5 14.5h11M100 10l8 9M108 10l-8 9" stroke="#E8FF91" strokeWidth="2" strokeLinecap="round" />
+                    <path className="featured-halo-star featured-halo-star-three" d="M111 58v-8M107 54h8" stroke="#C9F85E" strokeWidth="2" strokeLinecap="round" />
+                    <ellipse cx="60" cy="55" rx="39" ry="15" transform="rotate(-10 60 55)" stroke="url(#featured-halo-ring)" strokeWidth="9" />
+                    <ellipse cx="60" cy="55" rx="39" ry="15" transform="rotate(-10 60 55)" stroke="#F3FFA3" strokeWidth="1.5" />
+                    <ellipse cx="60" cy="55" rx="34" ry="10" transform="rotate(-10 60 55)" stroke="#FFFFFF" strokeOpacity=".5" strokeWidth="1.5" />
+                  </svg>
+                </span>
+              </span>
               <span className="featured-leader-name">
                 <strong>${leader.symbol}</strong>
                 <small>{leader.name}</small>
