@@ -10,6 +10,8 @@ test("an incompatible escrow fails the keeper's initial configuration read", asy
       if (functionName === "GRADUATION_TIMEOUT") return 1n;
       if (functionName === "SUPPLY") return 100n;
       if (functionName === "CURVE_SUPPLY") return 80n;
+      if (functionName === "quoteToken")
+        return "0x4200000000000000000000000000000000000006";
       if (functionName === "buybackTreasury")
         throw new Error("buybackTreasury unavailable");
       throw new Error(`Unexpected read ${functionName}`);

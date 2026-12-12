@@ -1,3 +1,4 @@
+import { formatUsdcAmount } from "../components/QuoteAmount";
 import type { MarketCandle } from "./marketChart";
 
 type ChartColors = {
@@ -9,7 +10,8 @@ type ChartColors = {
 
 export type MarketChartStyle = "line" | "candles";
 
-function formatMarketCap(value: number, usdPerEth?: number | null) {
+function formatMarketCap(value: number, usdPerEth?: number | null, quoteSymbol?: string | null) {
+  if (quoteSymbol === "USDC.e") return formatUsdcAmount(value, true);
   if (!Number.isFinite(value)) return "—";
   if (usdPerEth && Number.isFinite(usdPerEth)) {
     const usd = value * usdPerEth;
@@ -29,6 +31,7 @@ export function buildMarketChartOptions(
   intervalSeconds = 60,
   usdPerEth?: number | null,
   chartStyle: MarketChartStyle = "line",
+  quoteSymbol?: string | null,
 ) {
   const times = candles.map((candle) => candle.time);
   const latest = candles.at(-1);
@@ -47,7 +50,7 @@ export function buildMarketChartOptions(
         label: {
           show: true,
           position: "end" as const,
-          formatter: formatMarketCap(latest.close, usdPerEth),
+          formatter: formatMarketCap(latest.close, usdPerEth, quoteSymbol),
           color: "#10170f",
           backgroundColor: colors.lime,
           padding: [5, 8],
@@ -122,14 +125,14 @@ export function buildMarketChartOptions(
         axisLabel: {
           color: colors.text,
           margin: 14,
-          formatter: (value: number) => formatMarketCap(value, usdPerEth),
+          formatter: (value: number) => formatMarketCap(value, usdPerEth, quoteSymbol),
         },
         splitLine: { lineStyle: { color: colors.grid } },
         axisPointer: {
           show: true,
           label: {
             formatter: ({ value }: { value: number }) =>
-              formatMarketCap(value, usdPerEth),
+              formatMarketCap(value, usdPerEth, quoteSymbol),
           },
         },
       },

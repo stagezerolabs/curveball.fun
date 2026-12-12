@@ -9,6 +9,7 @@ import { fetchMarketHolders } from "../markets/api";
 import { socialApiBaseUrl } from "../social/api";
 import { TraderName } from "../social/TraderIdentity";
 import type { Navigate, Token } from "../types";
+import { formatUsdcAmount } from "./QuoteAmount";
 import { formatUsd, useEthUsdRate } from "./UsdAmount";
 
 const HOLDER_LIMIT = 50;
@@ -46,10 +47,12 @@ function HolderRow({
   navigate: Navigate;
 }) {
   const percentage = holderPercentage(holder.balance, eligibleSupply);
+  const usesUsdc = token.quoteSymbol === "USDC.e";
+  const rate = usesUsdc ? 1 : usdPerEth;
   const value =
-    token.price == null || usdPerEth == null
+    token.price == null || rate == null
       ? null
-      : Number(formatEther(holder.balance)) * token.price * usdPerEth;
+      : Number(formatEther(holder.balance)) * token.price * rate;
 
   return (
     <tr>
@@ -80,7 +83,7 @@ function HolderRow({
         </span>
       </td>
       <td className="market-holder-value">
-        {value === null ? "—" : formatUsd(value)}
+        {value === null ? "—" : usesUsdc ? formatUsdcAmount(value) : formatUsd(value)}
       </td>
     </tr>
   );

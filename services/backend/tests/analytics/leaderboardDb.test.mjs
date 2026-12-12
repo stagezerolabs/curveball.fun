@@ -119,7 +119,7 @@ describe.skipIf(!isScratch)("v3 leaderboard against Postgres", () => {
 
   test("per-market P&L sums to wallet P&L and reruns are identical", async () => {
     const asOfTime = new Date(fixtures.AS_OF * 1000);
-    const inputs = await load(pool, 1_000_000n, asOfTime, { chainId: CHAIN });
+    const inputs = await load(pool, 1_000_000n, asOfTime, { chainId: CHAIN, launchpadAddress: fixtures.LAUNCHPAD });
     const { evaluations } = evaluate(inputs);
     expect(evaluations.length).toBeGreaterThan(5);
     for (const evaluation of evaluations) {
@@ -133,9 +133,9 @@ describe.skipIf(!isScratch)("v3 leaderboard against Postgres", () => {
     expect(good.metrics.transferOutCount).toBe(1);
     expect(BigInt(good.metrics.openValueWei) > 0n).toBe(true);
 
-    await publish(pool, 1_000_000n, asOfTime, { chainId: CHAIN });
+    await publish(pool, 1_000_000n, asOfTime, { chainId: CHAIN, launchpadAddress: fixtures.LAUNCHPAD });
     const first = await publishedRows();
-    await publish(pool, 1_000_000n, asOfTime, { chainId: CHAIN });
+    await publish(pool, 1_000_000n, asOfTime, { chainId: CHAIN, launchpadAddress: fixtures.LAUNCHPAD });
     const second = await publishedRows();
     expect(second).toEqual(first);
     const consistent = first.filter((row) => row.category === "consistent");

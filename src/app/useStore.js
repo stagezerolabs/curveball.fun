@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { formatEther, parseEther } from "viem";
+import { formatEther, formatUnits } from "viem";
 import {
   discoverAllTokens,
   discoverCreatorTokens,
@@ -10,6 +10,7 @@ import {
   activeChainId,
   launchpadAddress,
   requireCurveballSdk,
+  usdcLaunchpadAddress,
 } from "../lib/web3";
 import { readableError } from "../lib/errors";
 import { formatTradeAmount } from "../lib/format.js";
@@ -17,7 +18,7 @@ import { PendingTransactionError } from "../sdk/sdk";
 import { hasPublishedArtwork } from "../lib/launchForm";
 import { tradeQuoteKey, tradeVenueForMarket } from "../lib/marketState";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
-import { sdkForMarket } from "../lib/marketFactories";
+import { isUsdcFactory, sdkForMarket } from "../lib/marketFactories";
 import {
   parsePaymentAmount,
   stablecoinSdkForMarket,
@@ -254,7 +255,7 @@ export function confirmedTradeCacheUpdate(
   const price =
     marketState.virtualToken === 0n
       ? null
-      : Number(formatEther(marketState.virtualQuote)) /
+      : Number(formatUnits(marketState.virtualQuote, token.quoteDecimals ?? 18)) /
         Number(formatEther(marketState.virtualToken));
   const impliedSupply =
     token.price && token.marketCap != null
@@ -276,10 +277,11 @@ export function confirmedTradeCacheUpdate(
       initialVirtualQuote === null
         ? token.curveLiquidityWeth
         : Number(
-            formatEther(
+            formatUnits(
               marketState.virtualQuote > initialVirtualQuote
                 ? marketState.virtualQuote - initialVirtualQuote
                 : 0n,
+              token.quoteDecimals ?? 18,
             ),
           ),
     pending:
@@ -324,7 +326,7 @@ export function sideChangeUpdate(state, side) {
 
 export function confirmedTradeStateUpdate(state, side, token, result) {
   const received = `${formatTradeAmount(
-    Number(formatEther(result.quotedOutput)),
+    Number(formatUnits(result.quotedOutput, side === "sell" ? token.quoteDecimals ?? 18 : 18)),
   )} ${side === "buy" ? token.symbol : (token.quoteSymbol ?? "WETH")}`;
   return {
     ...confirmedTradeCacheUpdate(state, token, result.marketState),
@@ -596,7 +598,7 @@ export const useStore = create(
           quoting: true,
         });
         try {
-          const input = parseEther(amount);
+          const input = parsePaymentAmount(amount, side === "buy" && isUsdcFactory(token.factory) ? 6 : 18);
           const sdk = sdkForMarket(token.factory);
           const out =
             venue === "pool"
@@ -651,14 +653,17 @@ export const useStore = create(
 
         try {
           const initialBuy = String(form.get("initialBuy") ?? "").trim();
-          const sdk = requireCurveballSdk();
+          const usesUsdc = form.get("launchQuote") === "usdc";
+          const factory = usesUsdc ? usdcLaunchpadAddress : launchpadAddress;
+          if (!factory) throw Error("This launchpad is unavailable.");
+          const sdk = sdkForMarket(factory);
           const onProgress = (phase, hash = null) =>
             set({ launchProgress: { phase, hash, error: "" } });
           const result =
             initialBuy && Number(initialBuy) > 0
               ? await sdk.launchAndBuy(
                   input,
-                  parseEther(initialBuy),
+                  parsePaymentAmount(initialBuy, usesUsdc ? 6 : 18),
                   onProgress,
                 )
               : await sdk.createToken(input, onProgress);
@@ -666,7 +671,9 @@ export const useStore = create(
           try {
             const token = {
               address: result.token,
-              factory: launchpadAddress,
+              factory,
+              quoteSymbol: usesUsdc ? "USDC.e" : "WETH",
+              quoteDecimals: usesUsdc ? 6 : 18,
               name: input.name.trim(),
               symbol: input.symbol.trim(),
               creator: result.creator,
@@ -727,7 +734,7 @@ export const useStore = create(
           if (!amount || !Number.isFinite(value) || value <= 0)
             throw Error("Enter an amount greater than zero.");
 
-          const input = parseEther(amount);
+          const input = parsePaymentAmount(amount, side === "buy" && isUsdcFactory(token.factory) ? 6 : 18);
           const venue = tradeVenueForMarket(token);
           if (venue === "pool-pending")
             throw Error("This market's Icarus pool is not available yet.");

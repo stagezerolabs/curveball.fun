@@ -1,4 +1,4 @@
-import { formatEther, getAddress, type Address, type Hash } from "viem";
+import { formatEther, formatUnits, getAddress, type Address, type Hash } from "viem";
 import type {
   MarketCandle,
   MarketPriceChange,
@@ -6,7 +6,7 @@ import type {
 } from "../lib/marketChart";
 import type { MarketPreviewStatsByToken } from "../lib/marketPreviewStats";
 import { socialApiBaseUrl } from "../social/api";
-import { launchpadAddress } from "../lib/web3";
+import { launchpadAddress, usdcLaunchpadAddress } from "../lib/web3";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import type { Token } from "../types";
 import type { MarketLifecycle } from "../sdk/sdk";
@@ -44,6 +44,8 @@ type TradeRow = {
 
 type MarketRow = {
   factoryAddress: Address;
+  quoteSymbol?: string;
+  quoteDecimals?: number;
   tokenAddress: Address;
   launchpadAddress: Address;
   creatorAddress: Address;
@@ -112,6 +114,7 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
   const curveSupply = row.policy.curveSupply
     ? BigInt(row.policy.curveSupply)
     : null;
+  const quoteDecimals = row.quoteDecimals ?? 18;
   const sold = BigInt(row.metrics.sold || "0");
   const price = row.metrics.currentPriceX18
     ? Number(formatEther(BigInt(row.metrics.currentPriceX18)))
@@ -126,7 +129,7 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
       : null;
   const targetPrice =
     terminalVirtualToken && terminalVirtualQuote
-      ? Number(formatEther(terminalVirtualQuote)) /
+      ? Number(formatUnits(terminalVirtualQuote, quoteDecimals)) /
         Number(formatEther(terminalVirtualToken))
       : null;
   return {
@@ -149,7 +152,7 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
     price,
     targetPrice,
     graduationTargetWeth: row.policy.graduationTargetQuote
-      ? formatEther(BigInt(row.policy.graduationTargetQuote))
+      ? formatUnits(BigInt(row.policy.graduationTargetQuote), quoteDecimals)
       : null,
     initialVirtualQuote: row.policy.initialVirtualQuote,
     marketCap:
@@ -160,12 +163,13 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
       row.policy.initialVirtualQuote == null
         ? null
         : Number(
-            formatEther(
+            formatUnits(
               BigInt(row.metrics.virtualQuote) >
                 BigInt(row.policy.initialVirtualQuote)
                 ? BigInt(row.metrics.virtualQuote) -
                     BigInt(row.policy.initialVirtualQuote)
                 : 0n,
+              quoteDecimals,
             ),
           ),
     progress:
@@ -184,15 +188,17 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
     socialsEdited: row.socialsEdited,
     metadataUri: row.metadataUri || null,
     pool: row.poolAddress ? getAddress(row.poolAddress) : null,
-    quoteSymbol: "WETH",
+    quoteSymbol: row.quoteSymbol ?? "WETH",
+    quoteDecimals,
   };
 }
 
-export async function fetchMarkets(signal?: AbortSignal): Promise<Token[]> {
+async function fetchMarketsForQuote(quote: "weth" | "usdc", signal?: AbortSignal): Promise<Token[]> {
   const rows: MarketRow[] = [];
   let cursor: string | null = null;
   do {
     const query = new URLSearchParams({ tab: "all", limit: "50" });
+    if (quote === "usdc") query.set("quote", quote);
     if (cursor) query.set("cursor", cursor);
     const page: { items: MarketRow[]; nextCursor: string | null } =
       await request(`/v1/markets?${query}`, signal);
@@ -202,6 +208,14 @@ export async function fetchMarkets(signal?: AbortSignal): Promise<Token[]> {
     cursor = page.nextCursor;
   } while (cursor);
   return Promise.all(rows.map(marketRowToToken));
+}
+
+export async function fetchMarkets(signal?: AbortSignal): Promise<Token[]> {
+  const lists = await Promise.all([
+    fetchMarketsForQuote("weth", signal),
+    ...(usdcLaunchpadAddress ? [fetchMarketsForQuote("usdc", signal)] : []),
+  ]);
+  return lists.flat();
 }
 
 export async function fetchMarket(
@@ -253,7 +267,7 @@ export async function fetchMarketCandles(
     high: Number(formatEther(BigInt(row.highPriceX18))) * supply,
     low: Number(formatEther(BigInt(row.lowPriceX18))) * supply,
     close: Number(formatEther(BigInt(row.closePriceX18))) * supply,
-    volume: Number(formatEther(BigInt(row.grossQuoteVolume))),
+    volume: Number(formatUnits(BigInt(row.grossQuoteVolume), token.quoteDecimals ?? 18)),
   }));
 }
 
@@ -394,14 +408,17 @@ export async function fetchMarketPreviewStats(
     nextCursor: string | null;
   };
   const items: PreviewPage["items"] = [];
-  let cursor: string | null = null;
-  do {
-    const query = new URLSearchParams({ tab: "all", limit: "50" });
-    if (cursor) query.set("cursor", cursor);
-    const page: PreviewPage = await request(`/v1/markets?${query}`, signal);
-    items.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor);
+  const quotes = new Set(tokens.map((token) => token.quoteSymbol === "USDC.e" ? "usdc" : "weth"));
+  await Promise.all([...quotes].map(async (quote) => {
+    let cursor: string | null = null;
+    do {
+      const query = new URLSearchParams({ tab: "all", limit: "50", quote });
+      if (cursor) query.set("cursor", cursor);
+      const page: PreviewPage = await request(`/v1/markets?${query}`, signal);
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+  }));
   const byAddress = new Map(
     items.map((item) => [item.tokenAddress.toLowerCase(), item]),
   );
@@ -422,7 +439,7 @@ export async function fetchMarketPreviewStats(
           transactions: item?.metrics.tradeCount ?? 0,
           traders: item?.metrics.uniqueTraderCount ?? 0,
           volume24h: item
-            ? Number(formatEther(BigInt(item.metrics.recentGrossQuoteVolume)))
+            ? Number(formatUnits(BigInt(item.metrics.recentGrossQuoteVolume), token.quoteDecimals ?? 18))
             : 0,
           change1h:
             item?.metrics.change1hBps == null

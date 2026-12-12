@@ -1,6 +1,7 @@
-import { createPublicClient, http, parseAbi, getAddress } from "viem";
+import { createPublicClient, http, parseAbi, getAddress, formatUnits } from "viem";
 import { curveLaunchpadAbi } from "../../src/sdk/contracts";
 
+const showUsdcTarget = Bun.argv.includes("--usdc-graduation-target");
 const rpc = Bun.env.RISE_MAINNET_RPC_URL?.trim() || "https://rpc.risechain.com";
 const stork = getAddress("0xacC0a0cF13571d30B4b8637996F5D6D774d4fd62");
 const feedId =
@@ -76,4 +77,17 @@ if (await Bun.file(recordPath).exists()) {
   if (quote[0] !== expectedFee)
     throw new Error("Launchpad fee is not $1 in WETH.");
   console.log(`Launchpad: ${launchpad}; fee ${quote[0]} wei WETH ($1 target)`);
+  if (showUsdcTarget) {
+    const wallClock = BigInt(Math.floor(Date.now() / 1000));
+    if (wallClock - timestamp > maxAge)
+      throw new Error("Stork quote is older than 30 minutes. Refresh before selecting a target.");
+    // The curve requires a target divisible by four in base units.
+    const target = (price / 10n ** 12n) * 4n;
+    console.log(`Oracle timestamp: ${new Date(Number(timestamp) * 1000).toISOString()}`);
+    console.log(`ETH/USDC: ${formatUnits(price, 18)}`);
+    console.log(`4 WETH equivalent: ${formatUnits(target, 6)} USDC.e at par with USDC`);
+    console.log(`USDC_GRADUATION_TARGET=${target}`);
+  }
+} else if (showUsdcTarget) {
+  throw new Error("Missing original launchpad deployment record.");
 }

@@ -29,7 +29,7 @@ export type Token = {
   /** Virtual quote seeded into the curve before the first deposit. */
   initialVirtualQuote?: string | null;
   marketCap?: number | null;
-  /** Real WETH held on the bonding curve. Pool liquidity is not included. */
+  /** Real quote asset held on the bonding curve, in whole units. */
   curveLiquidityWeth?: number | null;
   progress?: number | null;
   supply?: string | null;
@@ -38,6 +38,7 @@ export type Token = {
   metadataUri?: string | null;
   pool?: Address | null;
   quoteSymbol?: string | null;
+  quoteDecimals?: number;
   description?: string | null;
   bio?: string | null;
   website?: string | null;

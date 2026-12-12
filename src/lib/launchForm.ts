@@ -49,9 +49,10 @@ export function launchFundingState(
   nativeBalance: bigint,
   launchFee: bigint,
   initialBuy: bigint,
+  canWrapEth = true,
 ) {
   const spendableEth =
-    nativeBalance > LAUNCH_GAS_RESERVE
+    canWrapEth && nativeBalance > LAUNCH_GAS_RESERVE
       ? nativeBalance - LAUNCH_GAS_RESERVE
       : 0n;
   const available = wethBalance + spendableEth;
@@ -77,12 +78,14 @@ export function initialBuyFromAvailableBalance(
   launchFee: bigint,
   percent: InitialBuyPercent,
   spendCap?: bigint,
+  canWrapEth = true,
 ): bigint {
   const walletMaximum = launchFundingState(
     wethBalance,
     nativeBalance,
     launchFee,
     0n,
+    canWrapEth,
   ).maxInitialBuy;
   const maximum =
     spendCap !== undefined && spendCap < walletMaximum

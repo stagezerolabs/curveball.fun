@@ -43,7 +43,7 @@ export async function loadProtocolAnalytics(db, { chainId, launchpadAddress }) {
         'creatorFeesWei',(SELECT COALESCE(SUM((pf.metadata->>'creatorAmount')::numeric),0)::text
           FROM protocol_flows pf JOIN launches m ON m.chain_id=pf.chain_id AND m.token_address=pf.market_token_address
           WHERE pf.orphaned=false AND pf.category='fee_accrued'
-            AND pf.asset_address=(SELECT address FROM protocol_accounts WHERE chain_id=$1 AND role='quote' LIMIT 1))
+            AND pf.asset_address='0x4200000000000000000000000000000000000006')
       ) FROM activity),
       'daily',COALESCE((SELECT json_agg(d ORDER BY d.day) FROM (
         SELECT to_char(day,'YYYY-MM-DD') AS day,SUM(volume)::text AS "volumeWei",

@@ -13,7 +13,7 @@ import {
   readMarket,
   type CreatorTokenClient,
 } from "../creatorTokens";
-import { activeChainId } from "../lib/web3";
+import { activeChainId, usdcLaunchpadAddress } from "../lib/web3";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import type { MarketPriceChange } from "../lib/marketChart";
 import { useGraduatedPoolPrice } from "../lib/useGraduatedPoolPrice";
@@ -280,8 +280,15 @@ export function MarketPage({
           </Suspense>
         </div>
         <aside className="market-sidebar" aria-label="Market actions">
-          <TradePanel token={resolvedToken} address={walletAddress} />
-          <MilestonePanel token={resolvedToken} address={walletAddress} />
+          {resolvedToken.quoteSymbol === "USDC.e" &&
+          resolvedToken.factory?.toLowerCase() !== usdcLaunchpadAddress?.toLowerCase() ? (
+            <p role="status">Trading is unavailable for this market.</p>
+          ) : (
+            <>
+              <TradePanel token={resolvedToken} address={walletAddress} />
+              <MilestonePanel token={resolvedToken} address={walletAddress} />
+            </>
+          )}
         </aside>
       </div>
 

@@ -2,7 +2,7 @@ import { parseUnits, type Address } from "viem";
 import { createStablecoinBuySdk } from "../sdk/stablecoinBuy";
 import { riseUsdcRoute } from "../sdk/stablecoinRoutes";
 import { activeChainId, curveballSdk, wagmiConfig } from "./web3";
-import { factoryForToken } from "./marketFactories";
+import { factoryForToken, isUsdcFactory } from "./marketFactories";
 import { createStablecoinStepSdk } from "../sdk/stablecoinSteps";
 
 export const stablecoinBuySdk =
@@ -16,6 +16,8 @@ export const stablecoinBuySdk =
 
 export function stablecoinSdkForMarket(factory?: Address | null) {
   factoryForToken(factory);
+  if (isUsdcFactory(factory))
+    throw new Error("USDC.e markets accept USDC.e directly.");
   if (!stablecoinBuySdk)
     throw new Error("Stablecoin buys are available on RISE mainnet markets.");
   return stablecoinBuySdk;
@@ -31,6 +33,8 @@ const stablecoinStepSdk =
     : null;
 export function stablecoinStepsForMarket(factory?: Address | null) {
   factoryForToken(factory);
+  if (isUsdcFactory(factory))
+    throw new Error("USDC.e markets accept USDC.e directly.");
   if (!stablecoinStepSdk)
     throw new Error("Stablecoin buys are unavailable on this network.");
   return stablecoinStepSdk;

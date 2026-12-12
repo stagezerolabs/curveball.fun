@@ -13,6 +13,7 @@ import test from "node:test";
 import { prepareProductionEnv } from "./prepare-production-env.mjs";
 
 const launchpad = "0x1111111111111111111111111111111111111111";
+const usdcLaunchpad = "0x4444444444444444444444444444444444444444";
 const adapter = "0x2222222222222222222222222222222222222222";
 const admin = "0x3333333333333333333333333333333333333333";
 const hash = `0x${"a".repeat(64)}`;
@@ -155,4 +156,31 @@ test("testnet can prepare the same oracle release", () =>
       readFileSync(join(root, "deploy/social.env"), "utf8"),
       /LEGACY/,
     );
+  }));
+
+test("reviewed USDC.e deployment reaches both background services", () =>
+  withFixture("mainnet", ({ root, chain, write }) => {
+    write(`deployments/${chain}/curveball-usdc.json`, JSON.stringify({
+      version: "usdc-v1",
+      chainId: chain,
+      launchpad: usdcLaunchpad,
+      deploymentBlock: "200",
+      quoteToken: "0xe436820ba0C69702c1d3E601d421c0eF38262739",
+      launchFee: "1000000",
+      singletons: { escrow: adapter, locker: admin, buybackTreasury: launchpad },
+      swapAdapter: adapter,
+      swapAdapterCodeHash: hash,
+    }));
+    write("services/backend/.env.mainnet.local", `SOCIAL_CHAIN_ID=${chain}\nSOCIAL_RPC_URL=https://rpc.example\nSOCIAL_LAUNCHPAD_ADDRESS=${launchpad}\nSOCIAL_DEPLOYMENT_BLOCK=100\nSOCIAL_ADMIN_ADDRESS=${admin}\nSOCIAL_USDC_LAUNCHPAD_ADDRESS=${usdcLaunchpad}\nSOCIAL_USDC_DEPLOYMENT_BLOCK=200\n`);
+    write("keeper/.env.mainnet.local", `KEEPER_CHAIN_ID=${chain}\nKEEPER_RPC_URL=https://rpc.example\nKEEPER_LAUNCHPAD_ADDRESS=${launchpad}\nKEEPER_DEPLOYMENT_BLOCK=100\nKEEPER_USDC_LAUNCHPAD_ADDRESS=${usdcLaunchpad}\nKEEPER_USDC_DEPLOYMENT_BLOCK=200\n`);
+    prepare(root, "mainnet");
+    assert.match(readFileSync(join(root, "deploy/social.env"), "utf8"), /SOCIAL_USDC_LAUNCHPAD_ADDRESS=0x4444/);
+    assert.match(readFileSync(join(root, "deploy/keeper.env"), "utf8"), /KEEPER_USDC_DEPLOYMENT_BLOCK=200/);
+  }));
+
+test("USDC.e settings without a reviewed record write no release files", () =>
+  withFixture("mainnet", ({ root, chain, write }) => {
+    write("services/backend/.env.mainnet.local", `SOCIAL_CHAIN_ID=${chain}\nSOCIAL_RPC_URL=https://rpc.example\nSOCIAL_LAUNCHPAD_ADDRESS=${launchpad}\nSOCIAL_DEPLOYMENT_BLOCK=100\nSOCIAL_ADMIN_ADDRESS=${admin}\nSOCIAL_USDC_LAUNCHPAD_ADDRESS=${usdcLaunchpad}\nSOCIAL_USDC_DEPLOYMENT_BLOCK=200\n`);
+    assert.throws(() => prepare(root, "mainnet"), /Missing USDC.e deployment record/);
+    assert.equal(existsSync(join(root, "deploy/production.env")), false);
   }));

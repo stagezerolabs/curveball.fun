@@ -59,7 +59,9 @@ export function createGraduationKeeper({
   logger = console,
   now = Date.now,
   minConversionWeth = DEFAULT_MIN_CONVERSION_WETH,
+  minConversionQuote = minConversionWeth,
   conversionCooldownMs = DEFAULT_CONVERSION_COOLDOWN_MS,
+  quoteKind = "weth",
 }) {
   const catalog = createMarketCatalog({
     publicClient,
@@ -73,7 +75,7 @@ export function createGraduationKeeper({
 
   async function tick() {
     if (!features) {
-      const constants = await readKeeperConstants({ publicClient, launchpad });
+      const constants = await readKeeperConstants({ publicClient, launchpad, quoteKind });
       features = {
         constants,
         graduation: createGraduationActions({
@@ -95,7 +97,9 @@ export function createGraduationKeeper({
           send,
           retry,
           minConversionWeth,
+          minConversionQuote,
           conversionCooldownMs,
+          quoteKind,
         }),
       };
     }
@@ -188,6 +192,12 @@ export async function main() {
   const conversionCooldownMs = Number(
     process.env.KEEPER_CONVERSION_COOLDOWN_MS || 3_600_000,
   );
+  const usdcLaunchpad = process.env.KEEPER_USDC_LAUNCHPAD_ADDRESS?.trim();
+  const usdcDeploymentBlock = process.env.KEEPER_USDC_DEPLOYMENT_BLOCK?.trim();
+  const minConversionUsdc = parseUnits(
+    process.env.KEEPER_MIN_CONVERSION_USDC || "1",
+    6,
+  );
   if (
     !isAddress(launchpad) ||
     !/^0x[0-9a-fA-F]{64}$/.test(privateKey) ||
@@ -199,6 +209,10 @@ export async function main() {
     minConversionWeth <= 0n ||
     !Number.isSafeInteger(conversionCooldownMs) ||
     conversionCooldownMs < 1_000
+    || Boolean(usdcLaunchpad) !== Boolean(usdcDeploymentBlock)
+    || (usdcLaunchpad && !isAddress(usdcLaunchpad))
+    || (usdcLaunchpad && !/^\d+$/.test(usdcDeploymentBlock))
+    || minConversionUsdc <= 0n
   ) {
     throw new Error("Invalid keeper configuration.");
   }
@@ -217,14 +231,28 @@ export async function main() {
     chain,
     transport: http(rpcUrl),
   });
-  const keeper = createGraduationKeeper({
+  const keepers = [createGraduationKeeper({
     publicClient,
     walletClient,
     launchpad: getAddress(launchpad),
     deploymentBlock,
     minConversionWeth,
     conversionCooldownMs,
-  });
+  })];
+  if (usdcLaunchpad) {
+    if (getAddress(usdcLaunchpad) === getAddress(launchpad))
+      throw new Error("USDC.e launchpad must differ from the WETH launchpad.");
+    keepers.push(createGraduationKeeper({
+      publicClient,
+      walletClient,
+      launchpad: getAddress(usdcLaunchpad),
+      deploymentBlock: BigInt(usdcDeploymentBlock),
+      minConversionWeth,
+      minConversionQuote: minConversionUsdc,
+      conversionCooldownMs,
+      quoteKind: "usdc",
+    }));
+  }
   let stopping = false;
   process.on("SIGINT", () => {
     stopping = true;
@@ -233,11 +261,13 @@ export async function main() {
     stopping = true;
   });
   console.info(
-    `Keeper started for launchpad ${getAddress(launchpad)} on chain ${chainId}.`,
+    `Keeper started for ${keepers.length} launchpad(s) on chain ${chainId}.`,
   );
   while (!stopping) {
     try {
-      await traceKeeperSweep(() => keeper.tick());
+      await traceKeeperSweep(async () => {
+        for (const keeper of keepers) await keeper.tick();
+      });
     } catch (error) {
       captureKeeperException(error, "sweep");
       console.error(

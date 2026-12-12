@@ -63,10 +63,17 @@ contract DeployUsdc is Script, CurveUsdcDeploy {
                 || address(original.icarusFactory()) != ICARUS
         ) revert UsdcPreflight("original buyback wiring changed");
         CurveLaunchpad originalLaunchpad = CurveLaunchpad(ORIGINAL_LAUNCHPAD);
-        if (originalLaunchpad.owner() != OWNER || originalLaunchpad.treasury() != TREASURY) {
+        if (
+            originalLaunchpad.owner() != OWNER || originalLaunchpad.guardian() != GUARDIAN
+                || originalLaunchpad.treasury() != TREASURY || address(originalLaunchpad.icarusFactory()) != ICARUS
+        ) {
             revert UsdcPreflight("production authority changed");
         }
-        if (TimelockController(payable(OWNER)).getMinDelay() < 2 days) {
+        TimelockController timelock = TimelockController(payable(OWNER));
+        if (!timelock.hasRole(timelock.PROPOSER_ROLE(), GUARDIAN) || !timelock.hasRole(timelock.EXECUTOR_ROLE(), GUARDIAN)) {
+            revert UsdcPreflight("Dot timelock roles changed");
+        }
+        if (timelock.getMinDelay() < 2 days) {
             revert UsdcPreflight("timelock delay too short");
         }
     }

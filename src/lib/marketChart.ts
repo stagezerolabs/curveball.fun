@@ -1,4 +1,4 @@
-import { formatEther, isAddress, type Address, type Hash } from "viem";
+import { formatUnits, formatEther, isAddress, type Address, type Hash } from "viem";
 
 export type TradeActivity = {
   trader: Address;
@@ -163,6 +163,7 @@ export function parseCreatedBlock(value: string | undefined, fallback: bigint) {
 export function tradeLogToPoint(
   values: TradeLogValues | undefined,
   timestamp: number | undefined,
+  quoteDecimals = 18,
 ): TradePoint | null {
   const quoteVolume = curveQuoteOf(values);
   if (
@@ -172,13 +173,13 @@ export function tradeLogToPoint(
     !quoteVolume
   )
     return null;
-  const virtualQuote = Number(formatEther(values.virtualQuote));
+  const virtualQuote = Number(formatUnits(values.virtualQuote, quoteDecimals));
   const virtualToken = Number(formatEther(values.virtualToken));
   if (virtualToken <= 0) return null;
   return {
     timestamp,
     price: virtualQuote / virtualToken,
-    volume: Number(formatEther(quoteVolume)),
+    volume: Number(formatUnits(quoteVolume, quoteDecimals)),
   };
 }
 

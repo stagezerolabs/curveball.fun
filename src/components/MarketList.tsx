@@ -1,6 +1,7 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { AppLink } from "./Navigation";
 import { TokenAvatar } from "./TokenAvatar";
-import { UsdAmount } from "./UsdAmount";
+
 import { getMarketDisplayStatus } from "../lib/marketState";
 import { useTraderName } from "../social/useTraderName";
 import type { MarketPreviewStatsByToken } from "../lib/marketPreviewStats";
@@ -145,7 +146,7 @@ export function MarketList({
                     <div>
                       <dt>Volume 24h</dt>
                       <dd>
-                        <UsdAmount weth={stats?.volume24h} compact />
+                        <QuoteAmount symbol={token.quoteSymbol} value={stats?.volume24h} compact />
                       </dd>
                     </div>
                     <div>
@@ -153,14 +154,15 @@ export function MarketList({
                         title={
                           token.graduated
                             ? "Both sides of the Icarus pool at its current reserve price"
-                            : "WETH deposited on the bonding curve"
+                            : `${token.quoteSymbol ?? "WETH"} deposited on the bonding curve`
                         }
                       >
                         Liquidity
                       </dt>
                       <dd>
-                        <UsdAmount
-                          weth={
+                        <QuoteAmount
+                          symbol={token.quoteSymbol}
+                          value={
                             token.graduated
                               ? poolLiquidityWeth[token.address.toLowerCase()]
                               : token.curveLiquidityWeth
@@ -172,7 +174,7 @@ export function MarketList({
                     <div>
                       <dt>Market cap</dt>
                       <dd>
-                        <UsdAmount weth={token.marketCap} compact />
+                        <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
                       </dd>
                     </div>
                   </dl>
@@ -189,7 +191,7 @@ export function MarketList({
                     className="market-card-progress-track"
                     value={raisedPercent}
                     max={100}
-                    aria-label={`${token.name} WETH raised toward graduation`}
+                    aria-label={`${token.name} ${token.quoteSymbol ?? "WETH"} raised toward graduation`}
                   />
                   <div className="market-card-footer">
                     <span className="market-card-fee">

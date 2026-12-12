@@ -1,4 +1,5 @@
-.trade-panel .payment-currency-trigger {
+.trade-panel .payment-currency-trigger,
+.market-quote-filter .payment-currency-trigger {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -465,4 +466,31 @@
   .trade-payment-modal .trade-review-status {
     font-size: 14px;
   }
+}
+
+.market-quote-filter {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.market-quote-filter .payment-currency-trigger {
+  background: var(--panel);
+  border-radius: 9px;
+  min-height: 42px;
+  padding-inline: 10px;
+}
+
+.market-quote-filter .payment-currency-trigger:hover,
+.market-quote-filter .payment-currency-trigger[data-popup-open] {
+  background: var(--raise);
+}
+
+.market-quote-filter .payment-currency-trigger:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
 }

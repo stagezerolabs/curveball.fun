@@ -1,3 +1,4 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../app/useStore.js";
 import {
@@ -6,7 +7,7 @@ import {
   formatTradeAmount,
 } from "../lib/format.js";
 import type { Address } from "viem";
-import { formatEther } from "viem";
+import { formatEther, formatUnits } from "viem";
 import { useReadContract } from "wagmi";
 import {
   curveFeeEscrowAbi,
@@ -17,7 +18,7 @@ import { selectTradeState } from "../lib/marketState";
 import { factoryForToken } from "../lib/marketFactories";
 import { graduationPercent, graduationStats } from "../lib/graduationStats";
 import type { Token } from "../types";
-import { UsdAmount } from "./UsdAmount";
+
 
 function InfoIcon() {
   return (
@@ -87,6 +88,8 @@ export function MilestonePanel({
   const { quoteTarget, quoteRaised, quoteProgress, targetMarketCap } =
     graduationStats(token);
   const raisedPercent = graduationPercent(token) ?? 0;
+  const quoteSymbol = token.quoteSymbol ?? "WETH";
+  const quoteDecimals = token.quoteDecimals ?? 18;
   const hasQuoteTarget = quoteTarget !== null;
   const marketFactory = launchpadAddress
     ? factoryForToken(token.factory)
@@ -157,11 +160,11 @@ export function MilestonePanel({
             onClick={() => toggleDetail("progress")}
           >
             <span className="fee-split-heading">
-              <span>WETH raised</span>
+              <span>{quoteSymbol} raised</span>
               <span className="fee-split-meta">
                 <strong>
                   {hasQuoteTarget
-                    ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} WETH`
+                    ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} ${quoteSymbol}`
                     : "—"}
                 </strong>
                 <InfoIcon />
@@ -173,7 +176,7 @@ export function MilestonePanel({
               aria-valuenow={Math.round(raisedPercent)}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="WETH raised toward graduation"
+              aria-label={`${token.quoteSymbol ?? "WETH"} raised toward graduation`}
             >
               <span style={{ width: formatPercent(raisedPercent) }} />
             </span>
@@ -185,7 +188,7 @@ export function MilestonePanel({
             <div>
               <dt>Current cap</dt>
               <dd>
-                <UsdAmount weth={token.marketCap} compact />
+                <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
               </dd>
             </div>
             {hasQuoteTarget &&
@@ -197,13 +200,13 @@ export function MilestonePanel({
               ) : (
                 <div>
                   <dt>Graduation target</dt>
-                  <dd>{formatEthAmount(quoteTarget)} WETH</dd>
+                  <dd>{formatEthAmount(quoteTarget)} {quoteSymbol}</dd>
                 </div>
               ))}
             <div>
               <dt>Market cap at graduation</dt>
               <dd>
-                <UsdAmount weth={targetMarketCap} compact />
+                <QuoteAmount symbol={token.quoteSymbol} value={targetMarketCap} compact />
               </dd>
             </div>
           </dl>
@@ -212,7 +215,7 @@ export function MilestonePanel({
         <div className="milestone-bar-row">
           <span>Market cap</span>
           <strong>
-            <UsdAmount weth={token.marketCap} compact />
+            <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
           </strong>
         </div>
       )}
@@ -330,10 +333,10 @@ export function MilestonePanel({
             <>
               <p
                 className="panel-note"
-                title={`${formatEther(quoteOwed)} WETH`}
+                title={`${formatUnits(quoteOwed, quoteDecimals)} ${quoteSymbol}`}
               >
-                Available: {formatEthAmount(Number(formatEther(quoteOwed)))}{" "}
-                WETH across all your launches.
+                Available: {formatEthAmount(Number(formatUnits(quoteOwed, quoteDecimals)))}{" "}
+                {quoteSymbol} across your launches on this launchpad.
               </p>
               <button
                 type="button"
@@ -343,12 +346,12 @@ export function MilestonePanel({
                   await claimEscrow(
                     quote,
                     marketFactory,
-                    `${formatTradeAmount(Number(formatEther(quoteOwed)))} WETH`,
+                    `${formatTradeAmount(Number(formatUnits(quoteOwed, quoteDecimals)))} ${quoteSymbol}`,
                   );
                   await refetchQuoteOwed();
                 }}
               >
-                {isPending ? "Claiming…" : "Claim WETH fees"}
+                {isPending ? "Claiming…" : `Claim ${quoteSymbol} fees`}
               </button>
             </>
           )}

@@ -29,6 +29,7 @@ export async function feed(url, viewer) {
     scope,
     trader,
     beforeId,
+    config.launchpadAddress.toLowerCase(),
   ];
   const result = await pool.query(
     `SELECT t.logical_id AS id, t.trader_address, t.is_buy, t.net_trader_quote AS quote_amount_wei,
@@ -45,7 +46,7 @@ export async function feed(url, viewer) {
        SELECT 1 FROM reports r
        WHERE r.chain_id=t.chain_id AND r.subject_trade_id=t.logical_id AND r.status='actioned'
      )
-     WHERE t.chain_id = $1 AND t.orphaned = false
+     WHERE t.chain_id = $1 AND t.orphaned = false AND m.launchpad_address=$8
        AND ($3::timestamptz IS NULL OR t.block_timestamp < $3::timestamptz
          OR (t.block_timestamp=$3::timestamptz AND $7::text IS NOT NULL AND t.logical_id < $7))
        AND ($4::text IS NULL OR $5::text <> 'following' OR EXISTS (

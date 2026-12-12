@@ -1,6 +1,7 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { AppLink } from "./Navigation";
 import { TokenAvatar } from "./TokenAvatar";
-import { UsdAmount } from "./UsdAmount";
+
 import {
   formatAddress,
   formatPercent,
@@ -45,7 +46,7 @@ export function TokenCard({
             <span>
               <small>Market cap</small>
               <strong>
-                <UsdAmount weth={token.marketCap} />
+                <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} />
               </strong>
             </span>
             <span className="tcard-figure-end">

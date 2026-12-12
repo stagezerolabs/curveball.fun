@@ -21,6 +21,7 @@ import {
   defineCurveballDeployment,
   maximumLaunchFee,
   RISE_TESTNET_CHAIN_ID,
+  RISE_USDC_E,
 } from "./curveballSdk";
 import type { WagmiActions } from "./sdk";
 import { curveLaunchpadAbi } from "./contracts";
@@ -918,4 +919,51 @@ test("a launch rechecks the same wallet connector when its provider changes befo
   ).createToken({ name: "Test", symbol: "TST", uri, maxLaunchFeeWei: 0n });
   expect(switched).toEqual([{ chainId: RISE_TESTNET_CHAIN_ID, connector }]);
   expect(result.token).toBe(token);
+});
+
+test("USDC.e launch approves the fixed fee and initial buy in micro-USDC without wrapping", async () => {
+  const fee = 1_000_000n;
+  const firstBuy = 25_000_000n;
+  const approval = fee + firstBuy;
+  let approved = false;
+  const calls: Array<{ functionName: string; address: Address; args: readonly unknown[] }> = [];
+  const actions = {
+    getAccount: () => ({ address: wallet, chainId: RISE_TESTNET_CHAIN_ID }),
+    readContract: reads({
+      quoteToken: RISE_USDC_E,
+      quoteLaunchFee: fee,
+      graduationTarget: 8_000_000_000n,
+      balanceOf: approval,
+      allowance: () => approved ? approval : 0n,
+    }),
+    simulateContract: async (_config: unknown, request: typeof calls[number]) => {
+      calls.push(request);
+      return { request };
+    },
+    writeContract: async (_config: unknown, request: typeof calls[number]) => {
+      if (request.functionName === "approve") approved = true;
+      return hash;
+    },
+    waitForTransactionReceipt: async () => ({ status: "success", logs: [launchLog()] }),
+  } as unknown as WagmiActions;
+  const sdk = createCurveballSdk({} as Config, { ...deployment, quoteKind: "usdc" }, actions);
+
+  const result = await sdk.launchAndBuy({ name: "Test", symbol: "TST", uri, maxLaunchFeeWei: fee }, firstBuy);
+  expect(result.token).toBe(token);
+  expect(calls.map((call) => [call.functionName, call.address])).toEqual([
+    ["approve", RISE_USDC_E],
+    ["launch", deployment.launchpad],
+  ]);
+  expect(calls[0].args).toEqual([deployment.launchpad, approval]);
+  expect(calls[1].args.slice(2)).toEqual([firstBuy, result.minimumOutput, fee]);
+});
+
+test("USDC.e curve buys with an insufficient token balance never request a wrap", async () => {
+  const actions = {
+    getAccount: () => ({ address: wallet, chainId: RISE_TESTNET_CHAIN_ID }),
+    readContract: reads({ quoteToken: RISE_USDC_E, balanceOf: 1_000_000n }),
+    getBalance: () => { throw new Error("USDC.e buy attempted to wrap ETH"); },
+  } as unknown as WagmiActions;
+  const sdk = createCurveballSdk({} as Config, { ...deployment, quoteKind: "usdc" }, actions);
+  await expect(sdk.trade("buy", token, 2_000_000n)).rejects.toThrow("token balance is too low");
 });

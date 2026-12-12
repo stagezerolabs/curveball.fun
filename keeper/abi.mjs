@@ -2,6 +2,7 @@ import { parseAbi } from "viem";
 
 export const launchpadAbi = parseAbi([
   "function escrow() view returns (address)",
+  "function quoteToken() view returns (address)",
   "function GRADUATION_TIMEOUT() view returns (uint256)",
   "function SUPPLY() view returns (uint256)",
   "function CURVE_SUPPLY() view returns (uint256)",
@@ -20,9 +21,11 @@ export const buybackAbi = parseAbi([
   "function owner() view returns (address)",
   "function tokenBudget(address token) view returns (uint256)",
   "function quoteBudget() view returns (uint256)",
+  "function wethBudget() view returns (uint256)",
   "function curveToken() view returns (address)",
   "function lastBuyback() view returns (uint256)",
   "function convert(address token) returns (uint256)",
+  "function convertQuote() returns (uint256)",
   "function buyback() returns (uint256)",
   "event SwapSkipped(address indexed token,uint8 reason)",
 ]);

@@ -186,6 +186,41 @@ export function prepareProductionEnv({
     throw new Error(
       `Source environments do not match the recorded ${network} deployment: ${JSON.stringify({ expectedChain, launchpad, deploymentBlock, frontend: [frontend.VITE_CHAIN_ID, frontend.VITE_LAUNCHPAD_ADDRESS, frontend.VITE_DEPLOYMENT_BLOCK], social: [social.SOCIAL_CHAIN_ID, social.SOCIAL_LAUNCHPAD_ADDRESS, social.SOCIAL_DEPLOYMENT_BLOCK], keeper: [keeper.KEEPER_CHAIN_ID, keeper.KEEPER_LAUNCHPAD_ADDRESS, keeper.KEEPER_DEPLOYMENT_BLOCK] })}`,
     );
+  const usdcSource = [
+    social.SOCIAL_USDC_LAUNCHPAD_ADDRESS,
+    social.SOCIAL_USDC_DEPLOYMENT_BLOCK,
+    keeper.KEEPER_USDC_LAUNCHPAD_ADDRESS,
+    keeper.KEEPER_USDC_DEPLOYMENT_BLOCK,
+  ];
+  const usdcEnabled = usdcSource.some(Boolean);
+  let usdcDeployment;
+  if (usdcEnabled) {
+    const usdcRecordPath = resolve(root, `deployments/${chainId}/curveball-usdc.json`);
+    if (!existsSync(usdcRecordPath))
+      throw new Error(`Missing USDC.e deployment record: ${usdcRecordPath}`);
+    usdcDeployment = JSON.parse(readFileSync(usdcRecordPath, "utf8"));
+    const usdcLaunchpad = usdcDeployment.launchpad;
+    const usdcBlock = String(usdcDeployment.deploymentBlock ?? "");
+    if (
+      usdcDeployment.version !== "usdc-v1" ||
+      usdcDeployment.chainId !== chainId ||
+      !ADDRESS.test(usdcLaunchpad || "") ||
+      usdcLaunchpad.toLowerCase() === launchpad.toLowerCase() ||
+      !/^\d+$/.test(usdcBlock) ||
+      usdcDeployment.quoteToken?.toLowerCase() !==
+        "0xe436820ba0c69702c1d3e601d421c0ef38262739" ||
+      usdcDeployment.launchFee !== "1000000" ||
+      !ADDRESS.test(usdcDeployment.singletons?.escrow || "") ||
+      !ADDRESS.test(usdcDeployment.singletons?.locker || "") ||
+      !ADDRESS.test(usdcDeployment.singletons?.buybackTreasury || "") ||
+      !ADDRESS.test(usdcDeployment.swapAdapter || "") ||
+      !HASH.test(usdcDeployment.swapAdapterCodeHash || "") ||
+      social.SOCIAL_USDC_LAUNCHPAD_ADDRESS?.toLowerCase() !== usdcLaunchpad.toLowerCase() ||
+      keeper.KEEPER_USDC_LAUNCHPAD_ADDRESS?.toLowerCase() !== usdcLaunchpad.toLowerCase() ||
+      social.SOCIAL_USDC_DEPLOYMENT_BLOCK !== usdcBlock ||
+      keeper.KEEPER_USDC_DEPLOYMENT_BLOCK !== usdcBlock
+    ) throw new Error("USDC.e source environments do not match the recorded deployment.");
+  }
   if (isMainnet) {
     // Catch a stale local override even though Vite gives .env.production precedence at build time.
     const local = parseEnv(resolve(root, ".env.mainnet.local"));
@@ -262,6 +297,9 @@ export function prepareProductionEnv({
         ["VITE_DEPLOYMENT_BLOCK", deploymentBlock],
         ["VITE_ICARUS_SWAP_ADAPTER", swapRecord?.adapter],
         ["VITE_ICARUS_SWAP_ADAPTER_CODE_HASH", swapRecord?.codeHash],
+        ["VITE_USDC_LAUNCHPAD_ADDRESS", usdcDeployment?.launchpad],
+        ["VITE_USDC_SWAP_ADAPTER", usdcDeployment?.swapAdapter],
+        ["VITE_USDC_SWAP_ADAPTER_CODE_HASH", usdcDeployment?.swapAdapterCodeHash],
         ["VITE_SOCIAL_API_URL", "https://social-api.curveball.fun"],
         ["VITE_ADMIN_ADDRESS", adminAddress],
         ["VITE_WALLETCONNECT_PROJECT_ID", frontend.VITE_WALLETCONNECT_PROJECT_ID],
@@ -281,6 +319,8 @@ export function prepareProductionEnv({
         ["SOCIAL_ADMIN_ADDRESS", adminAddress],
         ["SOCIAL_PROTOCOL_ACCOUNTS", social.SOCIAL_PROTOCOL_ACCOUNTS],
         ["SOCIAL_DEPLOYMENT_BLOCK", deploymentBlock],
+        ["SOCIAL_USDC_LAUNCHPAD_ADDRESS", usdcDeployment?.launchpad],
+        ["SOCIAL_USDC_DEPLOYMENT_BLOCK", usdcDeployment?.deploymentBlock],
         ["SOCIAL_PORT", social.SOCIAL_PORT || "8787"],
         ["SOCIAL_ALLOWED_ORIGINS", "https://curveball.fun"],
         ["SOCIAL_PUBLIC_ORIGIN", "https://social-api.curveball.fun"],
@@ -317,6 +357,9 @@ export function prepareProductionEnv({
         ],
         ["KEEPER_LAUNCHPAD_ADDRESS", launchpad],
         ["KEEPER_DEPLOYMENT_BLOCK", deploymentBlock],
+        ["KEEPER_USDC_LAUNCHPAD_ADDRESS", usdcDeployment?.launchpad],
+        ["KEEPER_USDC_DEPLOYMENT_BLOCK", usdcDeployment?.deploymentBlock],
+        ["KEEPER_MIN_CONVERSION_USDC", usdcDeployment ? keeper.KEEPER_MIN_CONVERSION_USDC : undefined],
         [
           "KEEPER_PRIVATE_KEY",
           isMainnet

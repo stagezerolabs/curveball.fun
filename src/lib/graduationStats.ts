@@ -39,7 +39,7 @@ export function graduationStats(token: Token) {
 }
 
 /**
- * The one graduation figure the UI shows: WETH raised over the WETH target, 0–100.
+ * The one graduation figure the UI shows: quote raised over the quote target, 0–100.
  * Tokens sold runs ahead of this because the curve's price rises as it sells.
  */
 export function graduationPercent(token: Token): number | null {

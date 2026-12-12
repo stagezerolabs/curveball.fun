@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { AppLink } from "./Navigation";
 import { TokenAvatar } from "./TokenAvatar";
-import { UsdAmount } from "./UsdAmount";
+import { QuoteAmount } from "./QuoteAmount";
 import { formatPercent } from "../lib/format.js";
 import { graduationPercent } from "../lib/graduationStats";
 import type { Navigate, Token } from "../types";
@@ -75,7 +75,7 @@ export function Featured({
             <span className="featured-leader-cap">
               <small>MCAP</small>
               <strong>
-                <UsdAmount weth={leader.marketCap} />
+                <QuoteAmount value={leader.marketCap} symbol={leader.quoteSymbol} />
               </strong>
             </span>
             <span className="featured-leader-value">

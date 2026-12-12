@@ -13,6 +13,7 @@ TAIL ?= 100
 
 .PHONY: help dev build build-testnet test typecheck js-tests contracts-test \
   preflight-mainnet-dot deploy-mainnet-dot record-mainnet-dot deploy-swap-mainnet-dot \
+  quote-usdc-graduation-target preflight-usdc-mainnet-dot deploy-usdc-mainnet-dot \
   record-swap-mainnet-dot configure-mainnet-dot configure-mainnet-host oracle-status-mainnet set-curve-token-mainnet-dot reset-mainnet-database \
   testnet-preflight deploy-testnet-oracle record-testnet-oracle \
   deploy-swap-testnet-oracle record-swap-testnet-oracle configure-testnet-oracle \
@@ -26,6 +27,7 @@ help:
 	@echo "Mainnet:  preflight-mainnet-dot, deploy-mainnet-dot, record-mainnet-dot"
 	@echo "          deploy-swap-mainnet-dot, record-swap-mainnet-dot, configure-mainnet-dot, oracle-status-mainnet"
 	@echo "          set-curve-token-mainnet-dot (after CURVE graduation and timelock readiness)"
+	@echo "USDC.e:   quote-usdc-graduation-target, preflight-usdc-mainnet-dot, deploy-usdc-mainnet-dot"
 	@echo "VPS:      configure-mainnet-host, reset-mainnet-database"
 	@echo "Testnet:  testnet-preflight, deploy-testnet-oracle, record-testnet-oracle"
 	@echo "          deploy-swap-testnet-oracle, record-swap-testnet-oracle, configure-testnet-oracle"
@@ -60,6 +62,9 @@ preflight-mainnet-dot:
 
 deploy-mainnet-dot:
 	$(MAKE) -C contracts deploy-mainnet-dot
+
+quote-usdc-graduation-target preflight-usdc-mainnet-dot deploy-usdc-mainnet-dot:
+	$(MAKE) -C contracts $@
 
 record-mainnet-dot:
 	$(MAKE) -C contracts require-mainnet-rpc

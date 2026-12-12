@@ -11,7 +11,7 @@ const statsSql = `
       COUNT(DISTINCT t.token_address) AS markets_traded,
       MIN(t.block_timestamp) AS first_trade,
       MAX(t.block_timestamp) AS last_trade
-    FROM trades t WHERE t.chain_id = $1 AND t.orphaned = false
+    FROM trades t WHERE t.chain_id = $1 AND t.orphaned = false AND t.launchpad_address=$3
       AND NOT EXISTS (
         SELECT 1 FROM protocol_accounts pa
         WHERE pa.chain_id=t.chain_id AND pa.address=t.trader_address AND pa.is_user_attributable=false
@@ -21,7 +21,9 @@ const statsSql = `
     SELECT trader_address,
       SUM(realized_pnl_quote) AS realized_pnl_wei,
       SUM(realized_cost_basis_quote) AS realized_cost_wei
-    FROM curve_positions WHERE chain_id=$1 GROUP BY trader_address
+    FROM curve_positions cp JOIN markets m USING (chain_id,token_address)
+    WHERE cp.chain_id=$1 AND m.launchpad_address=$3 AND m.orphaned=false
+    GROUP BY trader_address
   ), wallet AS (
     SELECT a.*,COALESCE(p.realized_pnl_wei,0) AS realized_pnl_wei,
       COALESCE(p.realized_cost_wei,0) AS realized_cost_wei
@@ -67,6 +69,7 @@ export async function profile(address, viewer) {
       pool.query(`${statsSql} SELECT * FROM wallet WHERE trader_address = $2`, [
         config.chainId,
         address,
+        config.launchpadAddress.toLowerCase(),
       ]),
       pool.query(
         `SELECT
@@ -112,9 +115,10 @@ export async function profile(address, viewer) {
       LEFT JOIN curve_positions cp ON cp.chain_id=$1 AND cp.trader_address=$2 AND cp.token_address=pt.token_address
       LEFT JOIN trade_averages ta ON ta.token_address=pt.token_address
       JOIN market_stats ms ON ms.chain_id=$1 AND ms.token_address=pt.token_address
-      WHERE COALESCE(tb.balance,cp.known_basis_token_balance,0)>0
+      WHERE m.launchpad_address=$3 AND m.orphaned=false
+        AND COALESCE(tb.balance,cp.known_basis_token_balance,0)>0
       ORDER BY COALESCE(cp.total_invested_quote,0) DESC`,
-        [config.chainId, address],
+        [config.chainId, address, config.launchpadAddress.toLowerCase()],
       ),
     ]);
   const claimed = profileResult.rows[0] || null;

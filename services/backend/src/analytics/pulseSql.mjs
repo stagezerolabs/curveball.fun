@@ -8,7 +8,7 @@ const pulseActorWindowsSql = (following) => `WITH actor_windows AS (
     COALESCE(SUM(t.net_trader_quote) FILTER (WHERE t.is_buy),0) AS buy_quote_wei,
     COALESCE(SUM(t.net_trader_quote) FILTER (WHERE NOT t.is_buy),0) AS sell_quote_wei,
     MIN(t.transaction_hash) AS transaction_hash
-  FROM trades t WHERE t.chain_id=$1 AND t.orphaned=false
+  FROM trades t WHERE t.chain_id=$1 AND t.orphaned=false AND t.launchpad_address=$7
     AND t.block_timestamp>=$5::timestamptz-$2::interval
     AND t.block_timestamp<=$5::timestamptz
     AND NOT EXISTS (SELECT 1 FROM protocol_accounts pa WHERE pa.chain_id=t.chain_id
@@ -46,7 +46,7 @@ const marketMomentsSql = `, market_windows AS (
 export const followingPulseSql = pulseActorWindowsSql(true) + marketMomentsSql;
 
 // Now: one row per market over the whole window, kept only when buy value beat sell value and
-// ranked by net inflow. Params: $1 chain, $2 interval, $3 asOf, $4 blocked wallets.
+// ranked by net inflow. Params: $1 chain, $2 interval, $3 asOf, $4 blocked wallets, $5 launchpad.
 export const nowPulseSql = `SELECT t.token_address,m.name AS token_name,m.symbol AS token_symbol,m.slug AS token_slug,
     MIN(t.block_timestamp) AS first_at,MAX(t.block_timestamp) AS latest_at,
     COUNT(*) AS trade_count,
@@ -57,7 +57,7 @@ export const nowPulseSql = `SELECT t.token_address,m.name AS token_name,m.symbol
     COALESCE(SUM(t.net_trader_quote) FILTER (WHERE NOT t.is_buy),0) AS sell_quote_wei,
     (ARRAY_AGG(t.transaction_hash ORDER BY t.block_timestamp DESC,t.log_index DESC) FILTER (WHERE t.is_buy))[1] AS transaction_hash
   FROM trades t JOIN markets m ON m.chain_id=t.chain_id AND m.token_address=t.token_address AND m.orphaned=false
-  WHERE t.chain_id=$1 AND t.orphaned=false
+  WHERE t.chain_id=$1 AND t.orphaned=false AND t.launchpad_address=$5
     AND t.block_timestamp>=$3::timestamptz-$2::interval
     AND t.block_timestamp<=$3::timestamptz
     AND NOT EXISTS (SELECT 1 FROM protocol_accounts pa WHERE pa.chain_id=t.chain_id
@@ -73,19 +73,19 @@ export const nowPulseSql = `SELECT t.token_address,m.name AS token_name,m.symbol
 // Following: markets the given wallets created, bought or sold, newest activity first, with each
 // actor's address and WETH size. The caller must supply at least one followed wallet: this read has
 // no "every wallet" mode, because a Following tab that lists strangers is not a follow graph.
-// Params: $1 chain, $2 followed wallets, $3 blocked wallets.
+// Params: $1 chain, $2 followed wallets, $3 blocked wallets, $4 launchpad.
 export const followingActivitySql = `WITH events AS (
     SELECT m.token_address,m.creator_address AS actor_address,'launch'::text AS action,
       0::numeric AS quote_amount,m.launched_at AS occurred_at
     FROM markets m
-    WHERE m.chain_id=$1 AND m.orphaned=false
+    WHERE m.chain_id=$1 AND m.orphaned=false AND m.launchpad_address=$4
       AND m.creator_address=ANY($2::text[])
       AND NOT (m.creator_address=ANY($3::text[]))
     UNION ALL
     SELECT t.token_address,t.trader_address,CASE WHEN t.is_buy THEN 'buy' ELSE 'sell' END,
       t.net_trader_quote,t.block_timestamp
     FROM trades t
-    WHERE t.chain_id=$1 AND t.orphaned=false
+    WHERE t.chain_id=$1 AND t.orphaned=false AND t.launchpad_address=$4
       AND t.trader_address=ANY($2::text[])
       AND NOT (t.trader_address=ANY($3::text[]))
       AND NOT EXISTS (SELECT 1 FROM protocol_accounts pa WHERE pa.chain_id=t.chain_id

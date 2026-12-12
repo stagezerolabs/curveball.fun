@@ -1,6 +1,6 @@
 # Market keeper
 
-A standalone Node.js worker for the active Curveball launchpad. It discovers launches and, for each market, takes the one permissionless action it needs. It needs no HTTP server.
+A standalone Node.js worker for the configured Curveball launchpads. It discovers launches and, for each market, takes the one permissionless action it needs. It needs no HTTP server.
 
 The worker is organized by responsibility:
 
@@ -29,9 +29,9 @@ All tests live under `test/`, grouped to match the feature and runtime modules. 
 
 A swap that emits `SwapSkipped` (too few TWAP observations, Icarus paused, or the price outside the band) spends nothing, so the keeper backs off for one hour, then doubles up to six hours. Failed actions retry after a minute, doubling to the same cap.
 
-Before converting a market's fee tokens, the keeper simulates the transaction and requires at least `KEEPER_MIN_CONVERSION_WETH` WETH in expected proceeds (default `0.0025`). A successful conversion waits `KEEPER_CONVERSION_COOLDOWN_MS` before that market can convert again (default one hour). A below-minimum simulation also waits for that interval before checking again. Graduation and shared CURVE buybacks continue on their own schedules.
+Before converting a market's fee tokens, the keeper simulates the transaction and requires at least `KEEPER_MIN_CONVERSION_WETH` WETH for WETH markets (default `0.0025`) or `KEEPER_MIN_CONVERSION_USDC` USDC.e for USDC.e markets (default `1`). A successful conversion waits `KEEPER_CONVERSION_COOLDOWN_MS` before that market can convert again (default one hour). A below-minimum simulation also waits for that interval before checking again. Graduation and shared CURVE buybacks continue on their own schedules.
 
-The keeper also runs the shared CURVE buyback when its global WETH budget is funded and the target is set. The treasury owner can trigger it immediately; a non-owner keeper waits until one day after the last successful buyback. The worker requires an escrow with a buyback treasury and fails its initial read on incompatible deployments.
+The keeper also runs each treasury's CURVE buyback when its WETH budget is funded and the target is set. For USDC.e markets it first calls `convertQuote()` to exchange the USDC.e budget for WETH, subject to the same WETH output minimum and cooldown. The treasury owner can trigger a burn immediately; a non-owner keeper waits until one day after the last successful buyback. The worker checks the configured launchpad's quote asset at startup.
 
 ## Run on a VPS
 
@@ -47,6 +47,8 @@ Set the `KEEPER_*` environment variables in `.env.example` through your process 
 Set `SENTRY_DSN` to the **Curveball Keeper** project DSN in the same process manager or container environment. `npm start` and the Docker image preload Sentry before the keeper starts. Set `SENTRY_ENVIRONMENT=production` and `SENTRY_RELEASE` to `curveball-keeper@<deployed-commit-sha>` so keeper releases stay distinct from backend releases. Tracing samples 10% in production and 100% locally by default; `SENTRY_TRACES_SAMPLE_RATE` can override it. A missing DSN leaves Sentry disabled.
 
 `KEEPER_LAUNCHPAD_ADDRESS` and `KEEPER_DEPLOYMENT_BLOCK` must match the `launchpad` and `deploymentBlock` in `deployments/<chainId>/curveball-oracle-v3.json`, and `KEEPER_CHAIN_ID` must be that chain. The worker scans from that block on every start so it can recover missed launches; there is no persisted cursor. Market reads run with bounded concurrency and wallet transactions run sequentially to preserve nonce order. The default interval is 10 seconds after each sweep finishes. Markets in states that change only slowly are polled at their own cadence instead of every sweep: a trading market every minute, and a graduated market with no token fee credit every ten minutes — so the read cost stays with the markets that can act.
+
+After the USDC.e contracts are deployed and their record is reviewed, set `KEEPER_USDC_LAUNCHPAD_ADDRESS` and `KEEPER_USDC_DEPLOYMENT_BLOCK` together. The same worker then scans both launchpads and sends wallet transactions sequentially. Keep both values unset until that deployment exists. The new treasury's CURVE target must be selected by governance before its burn step can run.
 
 The worker logs submitted transaction hashes, graduations, aborts, buyback skips with their reason, and failures. It has no HTTP health endpoint or built-in alerting. Monitor the process, logs, and keeper ETH balance.
 

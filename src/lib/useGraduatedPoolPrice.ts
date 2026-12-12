@@ -43,6 +43,7 @@ export function useGraduatedPoolPrice(token: Token | null | undefined) {
   return poolPriceWeth({
     marketToken: token.address,
     quoteToken,
+    quoteDecimals: token.quoteDecimals,
     token0: data?.[0].result,
     token1: data?.[1].result,
     reserves: data?.[2].result,

@@ -56,6 +56,19 @@ const launchpad = process.env.SOCIAL_LAUNCHPAD_ADDRESS?.trim();
 if (!launchpad) throw new Error("SOCIAL_LAUNCHPAD_ADDRESS is required.");
 if (!isAddress(launchpad))
   throw new Error("SOCIAL_LAUNCHPAD_ADDRESS is invalid.");
+const usdcLaunchpad = process.env.SOCIAL_USDC_LAUNCHPAD_ADDRESS?.trim();
+const usdcDeploymentBlock = process.env.SOCIAL_USDC_DEPLOYMENT_BLOCK?.trim();
+if (Boolean(usdcLaunchpad) !== Boolean(usdcDeploymentBlock))
+  throw new Error("Set both SOCIAL_USDC_LAUNCHPAD_ADDRESS and SOCIAL_USDC_DEPLOYMENT_BLOCK.");
+if (usdcLaunchpad && (!isAddress(usdcLaunchpad) || getAddress(usdcLaunchpad) === getAddress(launchpad)))
+  throw new Error("SOCIAL_USDC_LAUNCHPAD_ADDRESS is invalid.");
+if (usdcDeploymentBlock && (!/^\d+$/.test(usdcDeploymentBlock) || BigInt(usdcDeploymentBlock) < 0n))
+  throw new Error("SOCIAL_USDC_DEPLOYMENT_BLOCK is invalid.");
+const deploymentBlock = BigInt(required("SOCIAL_DEPLOYMENT_BLOCK"));
+const deployments = [
+  { address: getAddress(launchpad), deploymentBlock, kind: "weth", quoteToken: "0x4200000000000000000000000000000000000006", quoteSymbol: "WETH", quoteDecimals: 18 },
+  ...(usdcLaunchpad ? [{ address: getAddress(usdcLaunchpad), deploymentBlock: BigInt(usdcDeploymentBlock), kind: "usdc", quoteToken: "0xe436820ba0C69702c1d3E601d421c0eF38262739", quoteSymbol: "USDC.e", quoteDecimals: 6 }] : []),
+];
 const admin = required("SOCIAL_ADMIN_ADDRESS");
 if (!isAddress(admin)) throw new Error("SOCIAL_ADMIN_ADDRESS is invalid.");
 const metadata = metadataConfiguration();
@@ -74,7 +87,8 @@ export const config = Object.freeze({
   launchpadAddress: getAddress(launchpad),
   adminAddress: getAddress(admin).toLowerCase(),
   protocolAccounts: protocolAccounts(process.env.SOCIAL_PROTOCOL_ACCOUNTS),
-  deploymentBlock: BigInt(required("SOCIAL_DEPLOYMENT_BLOCK")),
+  deploymentBlock,
+  deployments,
   port: positiveInteger("SOCIAL_PORT", 8787),
   publicOrigin:
     process.env.SOCIAL_PUBLIC_ORIGIN?.trim() || "http://localhost:8787",

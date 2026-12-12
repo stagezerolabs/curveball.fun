@@ -108,3 +108,21 @@ test-usdc:
 test-usdc-fork:
 	@test -n "$(RISE_MAINNET_RPC_URL)" || { echo "RISE_MAINNET_RPC_URL is required."; exit 2; }
 	CI_FORK=1 RISE_MAINNET_RPC_URL="$(RISE_MAINNET_RPC_URL)" forge test --threads 1 --match-contract UsdcMainnetForkTest
+
+export USDC_GRADUATION_TARGET
+
+.PHONY: quote-usdc-graduation-target preflight-usdc-mainnet-dot deploy-usdc-mainnet-dot
+quote-usdc-graduation-target: require-mainnet-rpc
+	@RISE_MAINNET_RPC_URL="$(MAINNET_RPC_URL)" bun scripts/check-mainnet-oracle.ts --usdc-graduation-target
+
+preflight-usdc-mainnet-dot: require-mainnet-rpc
+	@case "$$USDC_GRADUATION_TARGET" in ""|*[!0-9]*) echo "Set USDC_GRADUATION_TARGET in micro-USDC."; exit 2;; esac
+	$(MAKE) test-usdc test-usdc-fork RISE_MAINNET_RPC_URL="$(MAINNET_RPC_URL)"
+	forge script scripts/DeployUsdc.s.sol:DeployUsdc --rpc-url "$(MAINNET_RPC_URL)" --sender "$(DOT_ADDRESS)"
+
+deploy-usdc-mainnet-dot: preflight-usdc-mainnet-dot
+	@test ! -e ../deployments/4153/curveball-usdc.json && test ! -e broadcast/DeployUsdc.s.sol/4153/run-latest.json || { echo "USDC.e already has a deployment record or broadcast journal. Inspect it before continuing."; exit 2; }
+	forge script scripts/DeployUsdc.s.sol:DeployUsdc \
+		--rpc-url "$(MAINNET_RPC_URL)" --broadcast --slow --account dot \
+		--verify --verifier blockscout --verifier-url "$(BLOCKSCOUT_VERIFIER_URL)" \
+		--retries 10 --delay 10

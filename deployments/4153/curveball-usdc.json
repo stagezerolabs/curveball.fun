@@ -1,0 +1,66 @@
+{
+  "version": "usdc-v1",
+  "release": "mainnet",
+  "chainId": 4153,
+  "launchpad": "0xAe6d01620577307974eA6Ab7a26E535dD5B99f21",
+  "deploymentBlock": "29440013",
+  "quoteToken": "0xe436820ba0C69702c1d3E601d421c0eF38262739",
+  "quoteDecimals": 6,
+  "launchFee": "1000000",
+  "graduationTarget": "5815252696",
+  "walletCapBps": 500,
+  "owner": "0xC7FD90b14110D4b4a1854c9b1A14aC934f1d2f5d",
+  "guardian": "0xd07988eCBCf446b9650dC93Ed9c61Bf97F02a8d3",
+  "treasury": "0x7e6B1bEfC7dd622c20961140779eF61cd9C62Ce4",
+  "icarusFactory": "0xEe10C6a0f158bFEeef3d48Dc0D26130Cf6115615",
+  "originalLaunchpad": "0xC2C337301303d8bE4803042425aA5A325d30e6d7",
+  "originalBuybackTreasury": "0x402524223D629A7bf59b94DB0798a6D4995d5B0E",
+  "singletons": {
+    "escrow": "0x5864E98AFf65BE3d563174639C3D0Ec159c5c6C9",
+    "locker": "0xbFC716101F1929d2914af4B0EA33CF52129cBC6B",
+    "buybackTreasury": "0x67D0Ca9b49677071d4675eaa4422325109CdD4B6",
+    "tokenImplementation": "0xe22aD5c8D1E71972d63317d3c7Ec06cAca3C8648"
+  },
+  "swapAdapter": "0x4208640B992872B47F76C4c4fa8daebA88761941",
+  "swapAdapterCodeHash": "0xcc0137d859feddbe3df59b2ceb2be84f13fed4c5be3d91988ef1f720c5c46798",
+  "codeHashes": {
+    "CurveFeeEscrow": "0xd85fc95264221afcce13c22c914283916aeef6e10aefa254647c39b93e5929ad",
+    "CurveUsdcBuybackTreasury": "0x01eec057f9583627f289b8c3f528431de77b8581f9624c337e987bac72916ea0",
+    "CurveLpLocker": "0x07ebbd0a431c85756a599357a3a3c492fa5ef083ffe9d960379471a287edfa6a",
+    "CurveUsdcLaunchpad": "0x00687678247b277290e9fd406268ecced277d95f56cc52149c9560159ac12528",
+    "CurveIcarusSwapAdapter": "0xcc0137d859feddbe3df59b2ceb2be84f13fed4c5be3d91988ef1f720c5c46798",
+    "CurveToken": "0x0e53e0f1dda537ec2a56c20890c50735979dfb48736ede5613339041740aba0d"
+  },
+  "transactions": [
+    {
+      "name": "CurveFeeEscrow",
+      "address": "0x5864E98AFf65BE3d563174639C3D0Ec159c5c6C9",
+      "hash": "0x7e5975ad60cb729104492815c8b9f7b075f83528985fdfad074273274bdcc8f3",
+      "blockNumber": "29440006"
+    },
+    {
+      "name": "CurveUsdcBuybackTreasury",
+      "address": "0x67D0Ca9b49677071d4675eaa4422325109CdD4B6",
+      "hash": "0xbbe3e756b4208b767e3e408134371fb9b3bb427302d26e6ac1ddacdd5b247f83",
+      "blockNumber": "29440008"
+    },
+    {
+      "name": "CurveLpLocker",
+      "address": "0xbFC716101F1929d2914af4B0EA33CF52129cBC6B",
+      "hash": "0xceddbcb097fb7f63a397392901bd37c2c83b82569c17875164c62ae044ff0f66",
+      "blockNumber": "29440010"
+    },
+    {
+      "name": "CurveUsdcLaunchpad",
+      "address": "0xAe6d01620577307974eA6Ab7a26E535dD5B99f21",
+      "hash": "0x059a0347bfc781e76d30b9a868113f5c778bc497a624487b1e34db72c01b1d56",
+      "blockNumber": "29440013"
+    },
+    {
+      "name": "CurveIcarusSwapAdapter",
+      "address": "0x4208640B992872B47F76C4c4fa8daebA88761941",
+      "hash": "0x0f9413c4a15689f9efc714474177809d16dde5e125c3b82ffbf8ecca14dfdfdd",
+      "blockNumber": "29440016"
+    }
+  ]
+}

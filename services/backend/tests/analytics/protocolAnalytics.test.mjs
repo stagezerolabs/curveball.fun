@@ -42,12 +42,12 @@ describe.skipIf(!url)("protocol analytics against Postgres", () => {
         (1,'a',now()-interval '1 hour',false,4000000000000000000,false),
         (1,'a',now(),true,999000000000000000000,true),
         (1,'foreign',now(),true,999000000000000000000,false);
-      INSERT INTO protocol_accounts VALUES (1,'quote','weth');
+      INSERT INTO protocol_accounts VALUES (1,'quote','usdc.e'),(1,'quote','0x4200000000000000000000000000000000000006');
       INSERT INTO protocol_flows VALUES
-        (1,'a','{"creatorAmount":"100"}','fee_accrued','weth',false),
-        (1,'a','{"creatorAmount":"500"}','fee_accrued','other-asset',false),
-        (1,'foreign','{"creatorAmount":"999"}','fee_accrued','weth',false),
-        (1,'a','{"creatorAmount":"999"}','fee_accrued','weth',true);
+        (1,'a','{"creatorAmount":"100"}','fee_accrued','0x4200000000000000000000000000000000000006',false),
+        (1,'a','{"creatorAmount":"500"}','fee_accrued','usdc.e',false),
+        (1,'foreign','{"creatorAmount":"999"}','fee_accrued','0x4200000000000000000000000000000000000006',false),
+        (1,'a','{"creatorAmount":"999"}','fee_accrued','0x4200000000000000000000000000000000000006',true);
       INSERT INTO market_stats VALUES (1,'a',now(),250),(1,'b',now()-interval '2 days',300);
       INSERT INTO chain_cursors VALUES (1,now());
     `);

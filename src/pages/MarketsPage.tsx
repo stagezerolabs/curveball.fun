@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePublicClient } from "wagmi";
 import { Featured } from "../components/Featured";
+import { MarketQuoteAssetSelect, type PaymentCurrency } from "../components/PaymentCurrencySelect";
 import { MarketList } from "../components/MarketList";
 import {
   MarketStatusFilter,
@@ -86,6 +87,9 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
       options?: { force?: boolean },
     ) => Promise<Token[]>;
   };
+  const [quoteFilter, setQuoteFilter] = useState<PaymentCurrency>(
+    () => tokens.find((token) => token.address === lastCreatedToken)?.quoteSymbol === "USDC.e" ? "usdc" : "weth",
+  );
   const [filter, setFilter] = useState<MarketStatusFilterValue>("all");
   const following = useFollowingActivity(socialApiConfigured);
   // Only badge cards from the viewer's own follow graph, never the no-backend wallet scan.
@@ -106,6 +110,7 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = tokens.filter((token) => {
+      if ((token.quoteSymbol === "USDC.e" ? "usdc" : "weth") !== quoteFilter) return false;
       if (filter === "curve" && token.graduated) return false;
       if (filter === "graduated" && !token.graduated) return false;
       return (
@@ -116,7 +121,7 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
       );
     });
     return sortMarkets(filtered, sort, previewStats);
-  }, [tokens, filter, search, sort, previewStats]);
+  }, [tokens, filter, search, sort, previewStats, quoteFilter]);
   const poolLiquidityWeth = useGraduatedPoolLiquidity(visible);
   const initialLoading = !marketsFetchedAt && !tokens.length && !error;
   const awaitingPool = tokens.some(
@@ -197,6 +202,9 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
               placeholder="Name, ticker or mint"
             />
           </label>
+          {tokens.some((token) => token.quoteSymbol === "USDC.e") && (
+            <MarketQuoteAssetSelect value={quoteFilter} onChange={setQuoteFilter} />
+          )}
           <MarketStatusFilter value={filter} onChange={setFilter} />
           <div className="market-directory-actions">
             <label className="market-sort">

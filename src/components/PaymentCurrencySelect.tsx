@@ -1,6 +1,34 @@
 import { Select } from "@base-ui/react/select";
+import "./tradePayment.css";
 
 export type PaymentCurrency = "weth" | "usdc";
+
+export const quoteAssets = [
+  { value: "weth", label: "WETH", icon: "/eth.svg", description: "Wrapped Ether" },
+  { value: "usdc", label: "USDC.e", icon: "/usdc.svg", description: "Bridged USDC" },
+] as const;
+
+export function MarketQuoteAssetSelect({
+  value,
+  onChange,
+}: {
+  value: PaymentCurrency;
+  onChange: (value: PaymentCurrency) => void;
+}) {
+  return (
+    <div className="market-quote-filter">
+      <span>Quote asset</span>
+      <PaymentCurrencySelect
+        value={value}
+        quoteSymbol="WETH"
+        disabled={false}
+        stablecoinAvailable
+        onChange={onChange}
+        label="Quote asset"
+      />
+    </div>
+  );
+}
 
 export function PaymentCurrencySelect({
   value,
@@ -8,16 +36,18 @@ export function PaymentCurrencySelect({
   disabled,
   stablecoinAvailable,
   onChange,
+  label = "Payment currency",
 }: {
   value: PaymentCurrency;
   quoteSymbol: string;
   disabled: boolean;
   stablecoinAvailable: boolean;
+  label?: string;
   onChange: (value: PaymentCurrency) => void;
 }) {
   const items = [
-    { value: "weth", label: quoteSymbol, icon: "/eth.svg" },
-    { value: "usdc", label: "USDC.e", icon: "/usdc.svg" },
+    { ...quoteAssets[0], label: quoteSymbol },
+    quoteAssets[1],
   ];
   const selected = value === "usdc" ? items[1] : items[0];
   return (
@@ -30,7 +60,7 @@ export function PaymentCurrencySelect({
     >
       <Select.Trigger
         className="payment-currency-trigger"
-        aria-label="Payment currency"
+        aria-label={label}
       >
         <img src={selected.icon} alt="" width="22" height="22" />
         <span>{selected.label}</span>

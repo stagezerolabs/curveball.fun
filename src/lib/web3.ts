@@ -160,6 +160,30 @@ export const curveballSdk = launchpadAddress
     )
   : null;
 
+const configuredUsdcLaunchpad = String(env.VITE_USDC_LAUNCHPAD_ADDRESS || "").trim().toLowerCase();
+const configuredUsdcAdapter = String(env.VITE_USDC_SWAP_ADAPTER || "").trim().toLowerCase();
+const configuredUsdcAdapterHash = String(env.VITE_USDC_SWAP_ADAPTER_CODE_HASH || "").trim();
+export const usdcLaunchpadAddress =
+  isAddress(configuredUsdcLaunchpad) &&
+  configuredUsdcLaunchpad.toLowerCase() !== launchpadAddress?.toLowerCase() &&
+  isAddress(configuredUsdcAdapter) &&
+  /^0x[0-9a-fA-F]{64}$/.test(configuredUsdcAdapterHash)
+    ? getAddress(configuredUsdcLaunchpad)
+    : null;
+export const usdcSwapAdapterAddress = usdcLaunchpadAddress
+  ? getAddress(configuredUsdcAdapter)
+  : null;
+
+export const usdcCurveballSdk = usdcLaunchpadAddress
+  ? createCurveballSdk(wagmiConfig, defineCurveballDeployment({
+      chainId: activeChainId,
+      launchpad: usdcLaunchpadAddress,
+      quoteKind: "usdc",
+      swapAdapter: configuredUsdcAdapter,
+      swapAdapterCodeHash: configuredUsdcAdapterHash,
+    }))
+  : null;
+
 export function requireCurveballSdk() {
   if (!curveballSdk) throw new Error("Curveball deployment is not configured.");
   return curveballSdk;

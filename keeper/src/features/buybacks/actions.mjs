@@ -21,8 +21,11 @@ export function createBuybackActions({
   send,
   retry,
   minConversionWeth,
+  minConversionQuote = minConversionWeth,
   conversionCooldownMs,
+  quoteKind = "weth",
 }) {
+  const quoteConversionKey = `quote-conversion:${constants.buybackTreasury.toLowerCase()}`;
   function skipReason(receipt) {
     for (const log of receipt.logs) {
       if (log.address.toLowerCase() !== constants.buybackTreasury.toLowerCase())
@@ -51,7 +54,7 @@ export function createBuybackActions({
       constants.buybackTreasury,
       buybackAbi,
       token,
-      minConversionWeth,
+      minConversionQuote,
     );
     if (!receipt) return;
     if (receipt.belowMinimum) {
@@ -72,6 +75,35 @@ export function createBuybackActions({
 
   async function runCurveBuyback() {
     try {
+      if (quoteKind === "usdc") {
+        const quoteBudget = await publicClient.readContract({
+          address: constants.buybackTreasury,
+          abi: buybackAbi,
+          functionName: "quoteBudget",
+        });
+        if (quoteBudget > 0n && retry.canAttempt(quoteConversionKey)) {
+          const conversion = await send(
+            "convertQuote",
+            constants.buybackTreasury,
+            buybackAbi,
+            null,
+            minConversionWeth,
+          );
+          if (conversion?.belowMinimum) {
+            retry.coolDown(quoteConversionKey, conversionCooldownMs);
+          } else if (conversion) {
+            const skipped = skipReason(conversion);
+            if (skipped)
+              retry.backOff(
+                quoteConversionKey,
+                "USDC.e",
+                `Quote conversion skipped (${skipped})`,
+                SKIPPED_BUYBACK_RETRY_MS,
+              );
+            else retry.coolDown(quoteConversionKey, conversionCooldownMs);
+          }
+        }
+      }
       const [target, budget, last] = await Promise.all([
         publicClient.readContract({
           address: constants.buybackTreasury,
@@ -81,7 +113,7 @@ export function createBuybackActions({
         publicClient.readContract({
           address: constants.buybackTreasury,
           abi: buybackAbi,
-          functionName: "quoteBudget",
+          functionName: quoteKind === "usdc" ? "wethBudget" : "quoteBudget",
         }),
         publicClient.readContract({
           address: constants.buybackTreasury,

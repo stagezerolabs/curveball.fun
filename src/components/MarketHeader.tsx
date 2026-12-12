@@ -1,3 +1,4 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { ArrowIcon } from "./ArrowIcon";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +9,7 @@ import type { Navigate, Token } from "../types";
 import { activeExplorerUrl } from "../lib/web3";
 import { AppLink } from "./Navigation";
 import { getMarketDisplayStatus } from "../lib/marketState";
-import { UsdAmount } from "./UsdAmount";
+
 import type { MarketPriceChange } from "../lib/marketChart";
 import type { MarketPreviewStats } from "../lib/marketPreviewStats";
 import { formatMarketAge, formatMarketCount } from "../lib/marketDisplay";
@@ -243,7 +244,7 @@ export function MarketHeader({
           <div className="market-stat-cap">
             <dt>Market cap</dt>
             <dd>
-              <UsdAmount weth={token.marketCap} compact />
+              <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
             </dd>
             <dd
               className={`market-cap-change ${direction}`}
@@ -275,19 +276,19 @@ export function MarketHeader({
             <div className="market-stat-price">
               <dt>Token price</dt>
               <dd>
-                <UsdAmount weth={poolPrice} />
+                <QuoteAmount symbol={token.quoteSymbol} value={poolPrice} />
               </dd>
             </div>
           ) : (
             <div className="market-stat-progress">
               <dt>Total deposits</dt>
               <dd>
-                <UsdAmount weth={quoteRaised} compact />
+                <QuoteAmount symbol={token.quoteSymbol} value={quoteRaised} compact />
               </dd>
               <dd className="market-stat-progress-track">
                 <progress
                   className="visually-hidden"
-                  aria-label="WETH raised toward graduation"
+                  aria-label={`${token.quoteSymbol ?? "WETH"} raised toward graduation`}
                   value={Math.round(raisedPercent * 100) / 100}
                   max={100}
                 />
@@ -357,13 +358,13 @@ export function MarketHeader({
         <div>
           <dt>ATH</dt>
           <dd>
-            <UsdAmount weth={activityStats?.athMarketCap} compact />
+            <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.athMarketCap} compact />
           </dd>
         </div>
         <div>
           <dt>24HR VOL</dt>
           <dd>
-            <UsdAmount weth={activityStats?.volume24h} compact />
+            <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.volume24h} compact />
           </dd>
         </div>
         <div>

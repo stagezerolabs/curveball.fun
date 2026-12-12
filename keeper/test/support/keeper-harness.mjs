@@ -32,6 +32,8 @@ export function harness({
   quoteBudget = 0n,
   curveTarget = zeroAddress,
   conversionQuote = 2_500_000_000_000_000n,
+  quoteKind = "weth",
+  wethBudget = 0n,
 }) {
   const writes = [];
   const marketStruct = () => ({
@@ -55,6 +57,10 @@ export function harness({
     buybackTreasury,
     curveToken: curveTarget,
     quoteBudget,
+    wethBudget,
+    quoteToken: quoteKind === "usdc"
+      ? "0xe436820ba0C69702c1d3E601d421c0eF38262739"
+      : "0x4200000000000000000000000000000000000006",
     GRADUATION_TIMEOUT: TIMEOUT,
     SUPPLY,
     CURVE_SUPPLY,
@@ -82,7 +88,7 @@ export function harness({
           functionName: "graduate",
           message: "graduate reverts",
         });
-      return { request: { functionName }, result: functionName === "convert" ? conversionQuote : undefined };
+      return { request: { functionName }, result: ["convert", "convertQuote"].includes(functionName) ? conversionQuote : undefined };
     },
     waitForTransactionReceipt: async () => ({
       status: "success",
@@ -109,6 +115,10 @@ export function harness({
       if (functionName === "graduate") market.state = "graduated";
       if (functionName === "abortGraduation") market.state = "aborted";
       if (functionName === "convert" && !buybackSkips) buyback.balance = 0n;
+      if (functionName === "convertQuote" && !buybackSkips) {
+        reads.quoteBudget = 0n;
+        reads.wethBudget += conversionQuote;
+      }
       if (functionName === "buyback" && !buybackSkips) buyback.last = NOW;
       return "0x01";
     },
@@ -120,6 +130,8 @@ export function harness({
     walletClient,
     launchpad,
     deploymentBlock: 10n,
+    quoteKind,
+    minConversionQuote: quoteKind === "usdc" ? 1_000_000n : undefined,
     now: () => clock,
     logger: {
       info() {},

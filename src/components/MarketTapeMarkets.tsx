@@ -1,3 +1,4 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { useEffect } from "react";
 import { usePublicClient } from "wagmi";
 import { useStore } from "../app/useStore.js";
@@ -9,7 +10,7 @@ import { activeChainId } from "../lib/web3";
 import type { Navigate, Token } from "../types";
 import { MarketTape } from "./MarketTape";
 import { AppLink } from "./Navigation";
-import { UsdAmount } from "./UsdAmount";
+
 
 const SNAPSHOT_SIZE = 4;
 
@@ -41,7 +42,7 @@ export function MarketTapeMarkets({ navigate }: { navigate: Navigate }) {
   }, [loadMarkets, publicClient]);
 
   const active = tokens
-    .filter((token) => stats[token.address.toLowerCase()])
+    .filter((token) => token.quoteSymbol !== "USDC.e" && stats[token.address.toLowerCase()])
     .sort((a, b) => {
       const aVolume = stats[a.address.toLowerCase()].volume24h;
       const bVolume = stats[b.address.toLowerCase()].volume24h;
@@ -74,7 +75,7 @@ export function MarketTapeMarkets({ navigate }: { navigate: Navigate }) {
                     ${token.symbol}
                   </span>
                   <strong className="market-snapshot-volume">
-                    <UsdAmount weth={preview.volume24h} compact />
+                    <QuoteAmount symbol={token.quoteSymbol} value={preview.volume24h} compact />
                   </strong>
                   <span
                     className={

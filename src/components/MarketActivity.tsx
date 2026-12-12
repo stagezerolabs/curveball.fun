@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { formatEther } from "viem";
+import { formatEther, formatUnits } from "viem";
 import { formatAddress } from "../lib/format.js";
 import { formatMarketAge } from "../lib/marketDisplay";
 import { type TradeActivity } from "../lib/marketChart";
 import { activeExplorerUrl } from "../lib/web3";
 import { TraderName } from "../social/TraderIdentity";
 import { MarketHolders } from "./MarketHolders";
+import { formatUsdcAmount } from "./QuoteAmount";
 import { formatUsd, useEthUsdRate } from "./UsdAmount";
 import type { Navigate, Token } from "../types";
 
@@ -41,12 +42,16 @@ export function averageUsdPrice(
 function TradeRow({
   trade,
   usdPerEth,
+  quoteSymbol,
   navigate,
 }: {
   trade: TradeActivity;
+  quoteSymbol?: string | null;
   usdPerEth: number | null;
   navigate: Navigate;
 }) {
+  const usesUsdc = quoteSymbol === "USDC.e";
+  const quoteAmount = Number(formatUnits(trade.quoteAmount, usesUsdc ? 6 : 18));
   const date = new Date(trade.timestamp * 1000);
   const transactionUrl = `${activeExplorerUrl}/tx/${trade.transactionHash}`;
   return (
@@ -62,9 +67,9 @@ function TradeRow({
       </td>
       <td className="market-activity-number">
         <strong>
-          {usdPerEth === null
+          {usesUsdc ? formatUsdcAmount(quoteAmount) : usdPerEth === null
             ? "—"
-            : formatUsd(Number(formatEther(trade.quoteAmount)) * usdPerEth)}
+            : formatUsd(quoteAmount * usdPerEth)}
         </strong>
       </td>
       <td className="market-activity-number">
@@ -72,9 +77,11 @@ function TradeRow({
       </td>
       <td className="market-activity-number market-activity-price">
         <strong>
-          {averageUsdPrice(trade.quoteAmount, trade.tokenAmount, usdPerEth)}
+          {usesUsdc
+            ? formatUsdcAmount(quoteAmount / Number(formatEther(trade.tokenAmount)))
+            : averageUsdPrice(trade.quoteAmount, trade.tokenAmount, usdPerEth)}
         </strong>
-        <small>USD per token</small>
+        <small>{usesUsdc ? "USDC.e" : "USD"} per token</small>
       </td>
       <td className="market-activity-wallet">
         <TraderName address={trade.trader} navigate={navigate} />
@@ -242,14 +249,14 @@ export function MarketActivity({
                   <th scope="col">Side</th>
                   <th
                     scope="col"
-                    title="Approximate USD at the current ETH/USD rate"
+                    title={token.quoteSymbol === "USDC.e" ? undefined : "Approximate USD at the current ETH/USD rate"}
                   >
-                    Total (USD)
+                    Total ({token.quoteSymbol === "USDC.e" ? "USDC.e" : "USD"})
                   </th>
                   <th scope="col">Amount ({token.symbol})</th>
                   <th
                     scope="col"
-                    title="Approximate USD per token at the current ETH/USD rate"
+                    title={token.quoteSymbol === "USDC.e" ? undefined : "Approximate USD per token at the current ETH/USD rate"}
                   >
                     Avg. price
                   </th>
@@ -263,6 +270,7 @@ export function MarketActivity({
                   <TradeRow
                     key={`${trade.transactionHash}-${trade.logIndex}`}
                     trade={trade}
+                    quoteSymbol={token.quoteSymbol}
                     usdPerEth={usdPerEth}
                     navigate={navigate}
                   />

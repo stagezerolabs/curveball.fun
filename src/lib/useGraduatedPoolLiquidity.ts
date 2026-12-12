@@ -4,9 +4,10 @@ import type { Address } from "viem";
 import { curveLaunchpadAbi, icarusPoolAbi } from "../sdk/contracts";
 import type { Token } from "../types";
 import { activeChainId, launchpadAddress } from "./web3";
+import { RISE_USDC_E } from "../sdk/curveballSdk";
 import { poolLiquidityWeth } from "./poolLiquidity";
 
-/** Live WETH-equivalent liquidity for graduated markets visible on the page. */
+/** Live quote asset liquidity for graduated markets visible on the page. */
 export function useGraduatedPoolLiquidity(tokens: Token[]) {
   const pools = useMemo(
     () =>
@@ -70,10 +71,11 @@ export function useGraduatedPoolLiquidity(tokens: Token[]) {
         return;
       const value = poolLiquidityWeth(
         token.address,
-        quoteToken,
+        token.quoteSymbol === "USDC.e" ? RISE_USDC_E : quoteToken,
         token0Read.result as Address,
         token1Read.result as Address,
         reservesRead.result as readonly [bigint, bigint, bigint],
+        token.quoteDecimals,
       );
       if (value !== null) liquidity[token.address.toLowerCase()] = value;
     });

@@ -7,9 +7,12 @@ export const RISE_MAINNET_RPC_URL = "https://rpc.risechain.com";
 export const RISE_MAINNET_EXPLORER_URL = "https://explorer.risechain.com";
 export const RISE_TESTNET_EXPLORER_URL =
   "https://explorer.testnet.riselabs.xyz";
+export const RISE_USDC_E = "0xe436820ba0C69702c1d3E601d421c0eF38262739" as const;
+
 export type CurveballDeployment = Readonly<{
   chainId: number;
   launchpad: Address;
+  quoteKind?: "usdc";
   swapAdapter?: Address;
   swapAdapterCodeHash?: Hex;
   slippageBps: number;
@@ -25,6 +28,7 @@ export function maximumLaunchFee(quotedFee: bigint): bigint {
 export function defineCurveballDeployment(input: {
   chainId: number;
   launchpad: string;
+  quoteKind?: "usdc";
   swapAdapter?: string;
   swapAdapterCodeHash?: string;
   slippageBps?: number;
@@ -69,6 +73,7 @@ export function defineCurveballDeployment(input: {
   return Object.freeze({
     chainId: input.chainId,
     launchpad: getAddress(input.launchpad),
+    ...(input.quoteKind ? { quoteKind: input.quoteKind } : {}),
     ...(input.swapAdapter
       ? { swapAdapter: getAddress(input.swapAdapter) }
       : {}),

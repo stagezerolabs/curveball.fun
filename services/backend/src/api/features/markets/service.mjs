@@ -9,11 +9,18 @@ import {
 import { pulseGraph } from "../pulse/pulse.mjs";
 
 function shapeMarket(row) {
+  const deployment = config.deployments.find(
+    (entry) => entry.address.toLowerCase() === row.launchpad_address?.toLowerCase(),
+  );
   return {
     chainId: Number(row.chain_id),
     factoryAddress: row.launchpad_address,
     tokenAddress: row.token_address,
     launchpadAddress: row.launchpad_address,
+    quoteTokenAddress: deployment?.quoteToken ?? null,
+    quoteSymbol: deployment?.quoteSymbol ?? null,
+    quoteDecimals: deployment?.quoteDecimals ?? null,
+    quoteKind: deployment?.kind ?? null,
     creatorAddress: row.creator_address,
     name: row.name,
     symbol: row.symbol,
@@ -88,13 +95,17 @@ const marketSelect = `SELECT m.*,ms.trade_count,ms.unique_trader_count,ms.gross_
 
 export async function markets(url) {
   const limit = boundedLimit(url, 24, 50);
+  const quote = url.searchParams.get("quote") || "weth";
+  const deployment = config.deployments.find((entry) => entry.kind === quote);
+  if (!deployment)
+    throw Object.assign(new Error("Unknown market quote asset."), { status: 400 });
   const tab = url.searchParams.get("tab") || "trending";
   if (!new Set(["trending", "new", "graduated", "all"]).has(tab)) {
     throw Object.assign(new Error("Unknown market tab."), { status: 400 });
   }
   const search = (url.searchParams.get("search") || "").trim().slice(0, 80);
   const cursor = decodeCursor(url.searchParams.get("cursor"));
-  if (cursor && cursor.tab !== tab)
+  if (cursor && (cursor.tab !== tab || (cursor.quote || "weth") !== quote))
     throw Object.assign(
       new Error("The market cursor belongs to another tab."),
       { status: 400 },
@@ -119,11 +130,11 @@ export async function markets(url) {
     FROM markets m LEFT JOIN market_stats ms ON ms.chain_id=m.chain_id AND ms.token_address=m.token_address
     LEFT JOIN assets a ON a.chain_id=m.chain_id AND a.address=m.token_address
     LEFT JOIN market_socials social ON social.chain_id=m.chain_id AND social.token_address=m.token_address
-    WHERE m.chain_id=$1 AND m.orphaned=false ${statusClause}
+    WHERE m.chain_id=$1 AND m.orphaned=false AND m.launchpad_address=$6 ${statusClause}
       AND ($3::text='' OR m.name ILIKE '%'||$3||'%' OR m.symbol ILIKE '%'||$3||'%')
       ${cursorClause}
     ORDER BY ${orderExpression} DESC,m.token_address DESC LIMIT $2`,
-    [config.chainId, limit + 1, search, cursorValue, cursorToken],
+    [config.chainId, limit + 1, search, cursorValue, cursorToken, deployment.address.toLowerCase()],
   );
   const hasMore = result.rows.length > limit;
   const rows = hasMore ? result.rows.slice(0, limit) : result.rows;
@@ -134,6 +145,7 @@ export async function markets(url) {
       hasMore && last
         ? encodeCursor({
             tab,
+            quote,
             value:
               tab === "trending"
                 ? String(last.recent_gross_quote_volume || 0)

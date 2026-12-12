@@ -94,6 +94,25 @@ export default defineConfig(({ mode }) => {
         "RISE mainnet frontend configuration differs from the verified deployment records.",
       );
     }
+    const usdcDeploymentFields = [
+      ["VITE_USDC_LAUNCHPAD_ADDRESS", "launchpad", address],
+      ["VITE_USDC_SWAP_ADAPTER", "swapAdapter", address],
+      ["VITE_USDC_SWAP_ADAPTER_CODE_HASH", "swapAdapterCodeHash", hash],
+    ];
+    if (usdcDeploymentFields.some(([key]) => env[key])) {
+      const path = "deployments/4153/curveball-usdc.json";
+      const usdc = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+      if (
+        usdc?.chainId !== 4153 ||
+        usdc.version !== "usdc-v1" ||
+        usdcDeploymentFields.some(([key, field, pattern]) =>
+          !pattern.test(env[key] || "") ||
+          env[key].toLowerCase() !== String(usdc[field] || "").toLowerCase()
+        )
+      ) {
+        throw new Error("USDC.e frontend configuration differs from the verified deployment record.");
+      }
+    }
     for (const [key, value] of Object.entries(env)) {
       if (key.startsWith("VITE_") && typeof value === "string")
         process.env[key] = value;

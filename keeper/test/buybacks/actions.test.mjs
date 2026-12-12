@@ -79,3 +79,25 @@ test("a shared CURVE buyback runs once when stale", async () => {
   await keeper.tick();
   assert.deepEqual(writes, ["buyback"]);
 });
+
+test("USDC.e fees convert through WETH before the shared CURVE burn", async () => {
+  const { keeper, writes } = harness({
+    market: { state: "graduated", soldOut: true },
+    quoteKind: "usdc",
+    quoteBudget: 5_000_000n,
+    curveTarget: token,
+  });
+  await keeper.tick();
+  assert.deepEqual(writes, ["convertQuote", "buyback"]);
+});
+
+test("a USDC.e market token fee uses the USDC.e conversion minimum", async () => {
+  const { keeper, writes } = harness({
+    market: { state: "graduated", soldOut: true },
+    quoteKind: "usdc",
+    buyback: { ...idleBuyback, balance: 5n },
+    conversionQuote: 1_000_000n,
+  });
+  await keeper.tick();
+  assert.deepEqual(writes, ["convert"]);
+});

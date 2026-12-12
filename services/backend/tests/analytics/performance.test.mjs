@@ -180,7 +180,8 @@ describe("v3 leaderboard publishing", () => {
     await refreshPerformanceSnapshot(db, "0xtrader", 42n);
     expect(PERFORMANCE_SNAPSHOT_METHODOLOGY).toBe("curve-known-basis-v2");
     expect(queries).toHaveLength(1);
-    expect(queries[0].values.at(-1)).toBe("curve-known-basis-v2");
+    expect(queries[0].values[3]).toBe("curve-known-basis-v2");
+    expect(queries[0].values[4]).toBe(process.env.SOCIAL_LAUNCHPAD_ADDRESS.toLowerCase());
   });
 
   test("preview rules publish and prune only under the preview label", async () => {

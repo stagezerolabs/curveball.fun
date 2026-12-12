@@ -1,4 +1,4 @@
-import { formatEther, type Address } from "viem";
+import { formatUnits, type Address } from "viem";
 
 /** Value both sides of a volatile WETH/token pool at its current reserve ratio. */
 export function poolLiquidityWeth(
@@ -7,6 +7,7 @@ export function poolLiquidityWeth(
   token0: Address | undefined,
   token1: Address | undefined,
   reserves: readonly [bigint, bigint, bigint] | undefined,
+  quoteDecimals = 18,
 ): number | null {
   if (!quoteToken || !token0 || !token1 || !reserves) return null;
   const market = marketToken.toLowerCase();
@@ -22,5 +23,5 @@ export function poolLiquidityWeth(
   )
     return null;
   const quoteReserve = first === quote ? reserves[0] : reserves[1];
-  return Number(formatEther(quoteReserve)) * 2;
+  return Number(formatUnits(quoteReserve, quoteDecimals)) * 2;
 }

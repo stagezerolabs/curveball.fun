@@ -1,19 +1,22 @@
+import "./launchQuote.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import { ArrowIcon, InlineArrow } from "../components/ArrowIcon";
+import { quoteAssets } from "../components/PaymentCurrencySelect";
 import { LaunchPreview } from "../components/LaunchPreview";
 import { UsdAmount } from "../components/UsdAmount";
 import RubberSegment from "../components/RubberSegment";
 import { useStore } from "../app/useStore.js";
 import { useAccount, useBalance, useReadContract } from "wagmi";
-import { formatEther, parseEther } from "viem";
+import { formatEther, formatUnits, parseAbi } from "viem";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import { maximumLaunchFee } from "../sdk/curveballSdk";
 import {
   activeChainId,
   activeExplorerUrl,
-  launchpadAddress,
+  launchpadAddress as wethLaunchpadAddress,
+  usdcLaunchpadAddress,
 } from "../lib/web3";
 import {
   canSubmitLaunch,
@@ -27,6 +30,7 @@ import {
 import { formatSignificantAmount } from "../lib/format.js";
 import { publishTokenMetadata, uploadArtworkImage } from "../lib/artworkUpload";
 import { normalizeLaunchDetails } from "../lib/launchDetails.js";
+import { parsePaymentAmount } from "../lib/stablecoinTrading";
 import type { Navigate } from "../types";
 
 type LaunchPhase =
@@ -107,9 +111,7 @@ function sliderFill(value: string, max: number): React.CSSProperties {
   } as React.CSSProperties;
 }
 
-function displayWeth(amount: bigint): string {
-  return formatSignificantAmount(Number(formatEther(amount)));
-}
+const usdcFeeAbi = parseAbi(["function LAUNCH_FEE() view returns (uint256)"]);
 
 export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const [nowSeconds, setNowSeconds] = useState(() =>
@@ -154,6 +156,12 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const [imageError, setImageError] = useState("");
   const { address } = useAccount();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
+  const [usesUsdc, setUsesUsdc] = useState(false);
+  const launchpadAddress = usesUsdc ? usdcLaunchpadAddress : wethLaunchpadAddress;
+  const quoteDecimals = usesUsdc ? 6 : 18;
+  const quoteSymbol = usesUsdc ? "USDC.e" : "WETH";
+  const displayQuote = (amount: bigint) =>
+    formatSignificantAmount(Number(formatUnits(amount, quoteDecimals)));
   const launchpadRead = {
     address: launchpadAddress ?? undefined,
     abi: curveLaunchpadAbi,
@@ -188,9 +196,15 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
     ...launchpadRead,
     functionName: "quoteLaunchFee",
     query: {
-      enabled: Boolean(launchpadAddress),
+      enabled: Boolean(launchpadAddress && !usesUsdc),
       refetchInterval: 10_000,
     },
+  });
+  const fixedFee = useReadContract({
+    ...launchpadRead,
+    abi: usdcFeeAbi,
+    functionName: "LAUNCH_FEE",
+    query: { enabled: Boolean(launchpadAddress && usesUsdc) },
   });
   const { data: graduationTarget } = useReadContract({
     ...launchpadRead,
@@ -216,18 +230,18 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
     chainId: activeChainId,
     query: { enabled: Boolean(address), refetchInterval: 15_000 },
   });
-  const quoteTimestamp = oracleQuote
+  const quoteTimestamp = !usesUsdc && oracleQuote
     ? Number(oracleQuote[2] / 1_000_000_000n)
     : undefined;
   const quoteTooOld =
     quoteTimestamp !== undefined &&
     (quoteTimestamp > nowSeconds || nowSeconds - quoteTimestamp > 1770);
   const launchFee =
-    quoteTooOld || oracleQuoteError ? undefined : oracleQuote?.[0];
+    usesUsdc ? fixedFee.data : quoteTooOld || oracleQuoteError ? undefined : oracleQuote?.[0];
   const launchFeeCap =
-    launchFee === undefined ? undefined : maximumLaunchFee(launchFee);
-  const reviewQuoteReady = launchFeeCap !== undefined && !oracleQuoteFetching;
-  const launchFeeError = oracleQuoteError;
+    launchFee === undefined ? undefined : usesUsdc ? launchFee : maximumLaunchFee(launchFee);
+  const reviewQuoteReady = launchFeeCap !== undefined && !(usesUsdc ? fixedFee.isFetching : oracleQuoteFetching);
+  const launchFeeError = usesUsdc ? fixedFee.isError : oracleQuoteError;
   const buybackShareBps = feeDefaults?.[2];
   const creatorTaxCapBps = feeDefaults?.[3];
   // The guardian's pause stops new launches (and buys); nothing else gates who may launch.
@@ -433,7 +447,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const phase = launchProgress?.phase;
   let initialBuyWei: bigint | undefined;
   try {
-    initialBuyWei = parseEther(draftInitialBuy.trim() || "0");
+    initialBuyWei = parsePaymentAmount(draftInitialBuy.trim() || "0", quoteDecimals);
     if (initialBuyWei < 0n) initialBuyWei = undefined;
   } catch {
     initialBuyWei = undefined;
@@ -451,6 +465,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
           nativeBalance.value,
           fundingFeeCap,
           initialBuyWei,
+          !usesUsdc,
         )
       : null;
   const receiptFeeCap = reviewedFeeCap.current ?? launchFeeCap;
@@ -570,6 +585,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
             name={draftName}
             symbol={draftSymbol}
             creatorTaxBps={draftTaxBps}
+            quoteSymbol={quoteSymbol}
             walletCapBps={
               walletCapBps === undefined ? undefined : Number(walletCapBps)
             }
@@ -754,16 +770,41 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               )}
             </div>
 
+            {usdcLaunchpadAddress && (
+              <fieldset className="launch-quote" disabled={isPending || feeReviewOpen}>
+                <legend>Market quote asset</legend>
+                <div className="launch-quote-options">
+                  {quoteAssets.map((option) => (
+                    <label className="launch-quote-option" key={option.value}>
+                      <input
+                        className="visually-hidden"
+                        type="radio"
+                        name="launchQuoteOption"
+                        value={option.value}
+                        checked={option.value === (usesUsdc ? "usdc" : "weth")}
+                        onChange={() => {
+                          setUsesUsdc(option.value === "usdc");
+                          setSelectedBuyPercent(0);
+                          setDraftInitialBuy("0");
+                        }}
+                      />
+                      <span className="launch-quote-card">
+                        <img className="launch-quote-icon" src={option.icon} alt="" width="28" height="28" />
+                        <span className="launch-quote-name">{option.label}</span>
+                        <span className="launch-quote-description">{option.description}</span>
+                        <span className="launch-quote-indicator" aria-hidden="true" />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <div className="launch-form-group launch-buy-group">
               <div className="launch-buy-field">
                 <div className="launch-buy-heading">
                   <span>Initial buy</span>
                   <strong>
-                    {initialBuyWei === undefined ? (
-                      "—"
-                    ) : (
-                      <UsdAmount weth={Number(formatEther(initialBuyWei))} />
-                    )}
+                    {initialBuyWei === undefined ? "—" : usesUsdc ? `${displayQuote(initialBuyWei)} USDC.e` : <UsdAmount weth={Number(formatEther(initialBuyWei))} />}
                   </strong>
                 </div>
                 <label className="launch-buy-amount">
@@ -783,12 +824,12 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                         setDraftInitialBuy(event.target.value);
                       }}
                     />
-                    <span>ETH</span>
+                    <span>{usesUsdc ? "USDC.e" : "ETH"}</span>
                   </span>
                 </label>
                 <RubberSegment
                   className="launch-buy-options"
-                  aria-label="Initial buy using available ETH and WETH"
+                  aria-label={`Initial buy using available ${quoteSymbol}`}
                   items={[
                     ...([0, 25, 50, 100] as const).map((percent) => ({
                       value: String(percent),
@@ -811,6 +852,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                             launchFeeCap,
                             percent,
                             firstBuyLimitWei,
+                            !usesUsdc,
                           ) === 0n),
                     })),
                     { value: "custom", label: "Custom" },
@@ -836,9 +878,10 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                             launchFeeCap,
                             percent,
                             firstBuyLimitWei,
+                            !usesUsdc,
                           );
                     setSelectedBuyPercent(percent);
-                    setDraftInitialBuy(formatEther(amount));
+                    setDraftInitialBuy(formatUnits(amount, quoteDecimals));
                   }}
                   trackColor="var(--surface)"
                   thumbColor="var(--lime)"
@@ -859,23 +902,23 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                     {wethBalanceError || nativeBalanceError || launchFeeError
                       ? "Could not read your launch funding. Try again."
                       : initialBuyWei === undefined
-                        ? "Enter a valid first buy amount (up to 18 decimals)."
+                        ? `Enter a valid first buy amount (up to ${quoteDecimals} decimals).`
                         : funding === null
-                          ? "Checking ETH, WETH, and the launch fee…"
+                          ? `Checking ${quoteSymbol} balance and the launch fee…`
                           : initialBuyWei > 0n && firstBuyLimitWei === undefined
                             ? "Checking the first-buy wallet limit…"
                             : initialBuyWei > 0n &&
                                 firstBuyLimitWei !== undefined &&
                                 initialBuyWei > firstBuyLimitWei
-                              ? `First buy exceeds this wallet's opening limit of ${displayWeth(firstBuyLimitWei)} ETH equivalent.`
+                              ? `First buy exceeds this wallet's opening limit of ${displayQuote(firstBuyLimitWei)} ${quoteSymbol}.`
                               : nativeBalance !== undefined &&
                                   nativeBalance.value < LAUNCH_GAS_RESERVE
                                 ? `Keep at least ${formatEther(LAUNCH_GAS_RESERVE)} ETH for network gas.`
                                 : !funding.canFund
-                                  ? "Not enough ETH and WETH for the launch fee and first buy."
+                                  ? `Not enough ${usesUsdc ? "USDC.e" : "ETH and WETH"} for the launch fee and first buy.`
                                   : funding.ethToWrap > 0n
-                                    ? `Curveball will wrap ${displayWeth(funding.ethToWrap)} ETH before launch. Your wallet may ask for separate wrap, approval, and launch confirmations.`
-                                    : "Your WETH covers this launch. Keep ETH for network gas."}
+                                    ? `Curveball will wrap ${displayQuote(funding.ethToWrap)} ETH before launch. Your wallet may ask for separate wrap, approval, and launch confirmations.`
+                                    : `Your ${quoteSymbol} covers this launch. Keep ETH for network gas.`}
                   </small>
                 )}
               </div>
@@ -907,6 +950,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                 </small>
               )}
             </label>
+            <input type="hidden" name="launchQuote" value={usesUsdc ? "usdc" : "weth"} />
             <input type="hidden" name="creatorTaxBps" value={draftTaxBps} />
             <input type="hidden" name="uri" value={publishedUri} />
             <input
@@ -972,7 +1016,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                             : !canCreate
                               ? "Checking launch status…"
                               : funding !== null && !funding.canFund
-                                ? "Add ETH or WETH to launch"
+                                ? `Add ${usesUsdc ? "USDC.e" : "ETH or WETH"} to launch`
                                 : !formReady
                                   ? "Complete form to launch"
                                   : "Launch token"}{" "}
@@ -997,48 +1041,50 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               {initialBuyWei !== undefined && initialBuyWei > 0n && (
                 <div>
                   <dt>Initial buy</dt>
-                  <dd title={`${formatEther(initialBuyWei)} WETH`}>
-                    <UsdAmount weth={Number(formatEther(initialBuyWei))} />
-                    <small>{displayWeth(initialBuyWei)} WETH</small>
+                  <dd title={`${formatUnits(initialBuyWei, quoteDecimals)} ${quoteSymbol}`}>
+                    {usesUsdc ? `${displayQuote(initialBuyWei)} USDC.e` : <UsdAmount weth={Number(formatEther(initialBuyWei))} />}
+                    {!usesUsdc && <small>{displayQuote(initialBuyWei)} WETH</small>}
                   </dd>
                 </div>
               )}
               <div>
                 <dt>Launch fee</dt>
                 <dd
-                  title={`${formatEther(reviewedLaunchFee.current ?? launchFee ?? 0n)} WETH`}
+                  title={`${formatUnits(reviewedLaunchFee.current ?? launchFee ?? 0n, quoteDecimals)} ${quoteSymbol}`}
                 >
-                  $1.00
-                  <small>
-                    {displayWeth(reviewedLaunchFee.current ?? launchFee ?? 0n)}{" "}
+                  {usesUsdc ? "1 USDC.e" : "$1.00"}
+                  {!usesUsdc && <small>
+                    {displayQuote(reviewedLaunchFee.current ?? launchFee ?? 0n)}{" "}
                     WETH
-                  </small>
+                  </small>}
                 </dd>
               </div>
               <div className="launch-fee-review-total">
                 <dt>Total (up to)</dt>
-                <dd title={`${formatEther(receiptTotal)} WETH`}>
-                  <UsdAmount weth={Number(formatEther(receiptTotal))} />
-                  <small>{displayWeth(receiptTotal)} WETH</small>
+                <dd title={`${formatUnits(receiptTotal, quoteDecimals)} ${quoteSymbol}`}>
+                  {usesUsdc ? `${displayQuote(receiptTotal)} USDC.e` : <>
+                    <UsdAmount weth={Number(formatEther(receiptTotal))} />
+                    <small>{displayQuote(receiptTotal)} WETH</small>
+                  </>}
                 </dd>
               </div>
               {funding && (
                 <>
                   <div className="launch-funding-breakdown">
-                    <dt>From your WETH</dt>
-                    <dd>{displayWeth(funding.wethUsed)} WETH</dd>
+                    <dt>From your {quoteSymbol}</dt>
+                    <dd>{displayQuote(funding.wethUsed)} {quoteSymbol}</dd>
                   </div>
                   {funding.ethToWrap > 0n && (
                     <div>
                       <dt>ETH to wrap</dt>
-                      <dd>{displayWeth(funding.ethToWrap)} ETH</dd>
+                      <dd>{displayQuote(funding.ethToWrap)} ETH</dd>
                     </div>
                   )}
                 </>
               )}
             </dl>
             <p className="launch-fee-review-note">
-              The launch may spend less than this limit. Any WETH left after
+              The launch may spend less than this limit. Any {quoteSymbol} left after
               launch stays in your wallet.
               <br />
               At least {formatEther(LAUNCH_GAS_RESERVE)} ETH is kept available
@@ -1081,9 +1127,9 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               >
                 {reviewQuoteReady
                   ? "Continue to wallet"
-                  : oracleQuoteError
-                    ? "Price unavailable"
-                    : "Checking price…"}
+                  : launchFeeError
+                    ? "Fee unavailable"
+                    : "Checking launch fee…"}
               </button>
             </div>
           </Dialog.Popup>
@@ -1126,7 +1172,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               ref={dialogHeading}
               tabIndex={-1}
             >
-              {phase === "error" ? "Launch stopped" : phaseCopy[phase!]?.title}
+              {phase === "error" ? "Launch stopped" : (usesUsdc && phase === "approveWallet" ? "Approve USDC.e" : usesUsdc && phase === "approveConfirming" ? "Approving USDC.e" : phaseCopy[phase!]?.title)}
             </Dialog.Title>
             <Dialog.Description id="launch-modal-detail">
               {phase === "error"
@@ -1135,8 +1181,10 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
             </Dialog.Description>
             {phase === "error" && (
               <p className="launch-retry-note">
-                If you already confirmed a wrap or approval, it remains onchain.
-                Retrying uses your current WETH balance.
+                {usesUsdc
+                  ? "Any approval you already confirmed remains onchain."
+                  : "If you already confirmed a wrap or approval, it remains onchain."}
+                Retrying uses your current {quoteSymbol} balance.
               </p>
             )}
             {launchProgress?.hash && (

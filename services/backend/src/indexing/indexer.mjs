@@ -9,6 +9,7 @@ import { config } from "../platform/config.mjs";
 import { pool, transaction } from "../platform/db.mjs";
 import { crossedCurveMilestones } from "./milestones.mjs";
 import { duplicateMarketSlug, marketSlugBase } from "./marketSlug.mjs";
+import { quotePriceMultiplier, quotePriceX18 } from "./quoteUnits.mjs";
 import {
   publishLeaderboards,
   refreshPerformanceSnapshot,
@@ -73,6 +74,12 @@ const launchpadAbi = parseAbi([
   "function USD_LAUNCH_FEE() view returns (uint256)",
   "function market(address token) view returns ((address creator,uint16 feeBps,uint16 creatorShareBps,uint16 buybackShareBps,uint16 taxBps,uint8 state,uint128 virtualToken,uint128 virtualQuote,uint128 initialVirtualQuote,uint128 realQuote,uint40 readyAt,address pool,uint40 launchedAt))",
 ]);
+const singletonAbi = parseAbi([
+  "function launchpad() view returns (address)",
+  "function quoteToken() view returns (address)",
+  "function escrow() view returns (address)",
+]);
+const decimalsAbi = parseAbi(["function decimals() view returns (uint8)"]);
 // Trades and lifecycle events both come from the launchpad, so each stream orphans only its own topics.
 const lifecycleTopics = [
   launchEvent,
@@ -83,8 +90,10 @@ const lifecycleTopics = [
 const tradeTopic = toEventSelector(tradeEvent).toLowerCase();
 /** CurveLaunchpad.State in enum order, as stored in markets.state. */
 const MARKET_STATES = ["trading", "trading", "ready", "graduated", "aborted"];
-/** The launchpad's SUPPLY and CURVE_SUPPLY, read once at startup. */
-let supplies;
+/** Each launchpad's SUPPLY and CURVE_SUPPLY, read once at startup. */
+const supplies = new Map();
+const quotesByLaunchpad = new Map();
+const quoteDecimalsByLaunchpad = new Map();
 const poolPairAbi = parseAbi([
   "function token0() view returns (address)",
   "function token1() view returns (address)",
@@ -104,14 +113,20 @@ function logicalId(log) {
   return `${config.chainId}:${lower(log.transactionHash)}:${log.logIndex}:${lower(log.address)}:${lower(log.topics[0])}`;
 }
 
-async function cursor(stream) {
+function streamName(stream, deployment) {
+  return deployment?.kind === "usdc"
+    ? `${stream}:${lower(deployment.address)}`
+    : stream;
+}
+
+async function cursor(stream, deployment) {
   const result = await pool.query(
     "SELECT next_block FROM chain_cursors WHERE chain_id = $1 AND stream = $2",
-    [config.chainId, stream],
+    [config.chainId, streamName(stream, deployment)],
   );
   return result.rows[0]
     ? BigInt(result.rows[0].next_block)
-    : config.deploymentBlock;
+    : deployment?.deploymentBlock ?? config.deploymentBlock;
 }
 
 async function blockFor(blockNumber, cache) {
@@ -167,6 +182,17 @@ async function recordOccurrence(db, log) {
 
 function minimum(left, right) {
   return left < right ? left : right;
+}
+
+async function priceMultiplierForMarket(db, tokenAddress) {
+  const result = await db.query(
+    "SELECT launchpad_address FROM markets WHERE chain_id=$1 AND token_address=$2",
+    [config.chainId, tokenAddress],
+  );
+  const decimals = quoteDecimalsByLaunchpad.get(result.rows[0]?.launchpad_address);
+  if (decimals === undefined)
+    throw new Error(`Quote decimals unavailable for market ${tokenAddress}.`);
+  return quotePriceMultiplier(decimals).toString();
 }
 
 async function rebuildCurvePosition(db, traderAddress, tokenAddress) {
@@ -259,12 +285,13 @@ async function rebuildCurvePosition(db, traderAddress, tokenAddress) {
 }
 
 async function rebuildMarketStats(db, tokenAddress) {
+  const priceMultiplier = await priceMultiplierForMarket(db, tokenAddress);
   const result = await db.query(
     `WITH curve_priced AS (
       SELECT logical_id,is_buy,gross_curve_quote AS quote_volume,net_trader_quote AS wallet_turnover,
         token_amount,trader_address,block_number,transaction_index,log_index,block_timestamp,
         virtual_quote_after,virtual_token_after,sold_after,
-        TRUNC(virtual_quote_after*1000000000000000000/NULLIF(virtual_token_after,0)) AS price_x18
+        TRUNC(virtual_quote_after*$3::numeric/NULLIF(virtual_token_after,0)) AS price_x18
       FROM trades WHERE chain_id=$1 AND token_address=$2 AND orphaned=false
     ), priced AS (
       SELECT logical_id,is_buy,quote_volume,wallet_turnover,token_amount,trader_address,block_number,
@@ -299,7 +326,7 @@ async function rebuildMarketStats(db, tokenAddress) {
       (ARRAY_AGG(logical_id ORDER BY block_number DESC,transaction_index DESC NULLS LAST,log_index DESC))[1] AS latest_trade_id,
       MAX(block_timestamp) AS latest_trade_at
     FROM priced CROSS JOIN curve_state`,
-    [config.chainId, tokenAddress],
+    [config.chainId, tokenAddress, priceMultiplier],
   );
   const row = result.rows[0];
   if (!row?.latest_trade_id) {
@@ -358,6 +385,7 @@ async function rebuildMarketStats(db, tokenAddress) {
 }
 
 async function rebuildMarketCandles(db, tokenAddress) {
+  const priceMultiplier = await priceMultiplierForMarket(db, tokenAddress);
   for (const intervalSeconds of [60, 300, 900, 3_600, 14_400, 86_400]) {
     await db.query(
       "DELETE FROM market_candles WHERE chain_id=$1 AND token_address=$2 AND interval_seconds=$3",
@@ -377,33 +405,31 @@ async function rebuildMarketCandles(db, tokenAddress) {
         SELECT is_buy,gross_curve_quote AS quote_volume,net_trader_quote AS wallet_turnover,token_amount,
           block_number,transaction_index,log_index,block_timestamp,
           TO_TIMESTAMP(FLOOR(EXTRACT(EPOCH FROM block_timestamp)/$3)*$3) AS bucket_start,
-          TRUNC(virtual_quote_after*1000000000000000000/NULLIF(virtual_token_after,0)) AS price_x18
+          TRUNC(virtual_quote_after*$4::numeric/NULLIF(virtual_token_after,0)) AS price_x18
         FROM trades WHERE chain_id=$1 AND token_address=$2 AND orphaned=false
         UNION ALL
         SELECT is_buy,quote_amount,quote_amount,token_amount,block_number,transaction_index,log_index,block_timestamp,
           TO_TIMESTAMP(FLOOR(EXTRACT(EPOCH FROM block_timestamp)/$3)*$3),price_x18
         FROM venue_swaps WHERE chain_id=$1 AND token_address=$2 AND orphaned=false
       ) candle_trades GROUP BY bucket_start`,
-      [config.chainId, tokenAddress, intervalSeconds],
+      [config.chainId, tokenAddress, intervalSeconds, priceMultiplier],
     );
   }
 }
 
-async function requireFreshDeployment(db, launchpad) {
+async function requireKnownDeployments(db) {
   const existing = await db.query(
     `SELECT address FROM contract_deployments
-    WHERE chain_id=$1 AND role IN ('factory','launchpad') AND address<>$2 LIMIT 1`,
-    [config.chainId, launchpad],
+    WHERE chain_id=$1 AND role IN ('factory','launchpad') AND NOT (address=ANY($2::text[])) LIMIT 1`,
+    [config.chainId, config.deployments.map((deployment) => lower(deployment.address))],
   );
   const oldMarket = await db.query(
     `SELECT token_address FROM markets
-    WHERE chain_id=$1 AND launchpad_address<>$2 LIMIT 1`,
-    [config.chainId, launchpad],
+    WHERE chain_id=$1 AND NOT (launchpad_address=ANY($2::text[])) LIMIT 1`,
+    [config.chainId, config.deployments.map((deployment) => lower(deployment.address))],
   );
   if (existing.rowCount || oldMarket.rowCount) {
-    throw new Error(
-      "Database contains an older launchpad. Run the full reset before activating the oracle release.",
-    );
+    throw new Error("Database contains a launchpad outside the configured deployment catalog.");
   }
 }
 
@@ -414,90 +440,136 @@ async function initializeIndexerState() {
       `RPC chain ${connectedChainId} does not match configured chain ${config.chainId}.`,
     );
   }
-  const launchpad = lower(config.launchpadAddress);
-  const read = (functionName) =>
-    client.readContract({
-      address: config.launchpadAddress,
-      abi: launchpadAbi,
-      functionName,
-    });
-  const [
-    quote,
-    treasury,
-    escrow,
-    locker,
-    supply,
-    curveSupply,
-    storkOracle,
-    maxOracleAge,
-    usdLaunchFee,
-  ] = await Promise.all([
-    read("quoteToken"),
-    read("treasury"),
-    read("escrow"),
-    read("locker"),
-    read("SUPPLY"),
-    read("CURVE_SUPPLY"),
-    read("storkOracle"),
-    read("MAX_ORACLE_AGE"),
-    read("USD_LAUNCH_FEE"),
-  ]);
-  if (
-    lower(storkOracle) !== "0xacc0a0cf13571d30b4b8637996f5d6d774d4fd62" ||
-    maxOracleAge !== 1800n ||
-    usdLaunchFee !== 10n ** 18n
-  ) {
-    throw new Error(
-      "Configured launchpad does not match the RISE Stork oracle fee release.",
-    );
-  }
-  supplies = { supply, curveSupply };
-  // Roles the ledger stream reads logs from; none of these addresses is a user for stats or holders.
-  const buybackTreasury = await client.readContract({
-    address: escrow,
-    abi: parseAbi(["function buybackTreasury() view returns (address)"]),
-    functionName: "buybackTreasury",
-  });
-  const accounts = [
-    { role: "launchpad", address: launchpad },
-    { role: "quote", address: lower(quote) },
-    { role: "treasury", address: lower(treasury) },
-    { role: "escrow", address: lower(escrow) },
-    { role: "buybackTreasury", address: lower(buybackTreasury) },
-    { role: "locker", address: lower(locker) },
-    ...config.protocolAccounts,
-  ];
-  await transaction(async (db) => {
-    await db.query(
-      `INSERT INTO chains (id,name,native_symbol,finality_confirmations)
-      VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET
-      name=EXCLUDED.name,native_symbol=EXCLUDED.native_symbol,finality_confirmations=EXCLUDED.finality_confirmations,enabled=true`,
-      [
-        config.chainId,
-        config.chainName,
-        config.nativeSymbol,
-        Number(config.confirmations),
-      ],
-    );
-    await requireFreshDeployment(db, launchpad);
-    await db.query(
-      `INSERT INTO contract_deployments (chain_id,role,address,version,deployment_block)
-      VALUES ($1,'launchpad',$2,'oracle-v3',$3) ON CONFLICT (chain_id,role,address) DO UPDATE SET
-      deployment_block=EXCLUDED.deployment_block,active_until=NULL`,
-      [config.chainId, launchpad, config.deploymentBlock.toString()],
-    );
-    for (const account of accounts) {
-      await db.query(
-        `INSERT INTO protocol_accounts (chain_id,address,role,label,is_user_attributable)
-        VALUES ($1,$2,$3,$3,false) ON CONFLICT (chain_id,address,role) DO UPDATE SET is_user_attributable=false`,
-        [config.chainId, account.address, account.role],
+  for (const deployment of config.deployments) {
+    const launchpad = lower(deployment.address);
+    const read = (functionName) =>
+      client.readContract({
+        address: deployment.address,
+        abi: launchpadAbi,
+        functionName,
+      });
+    const [quote, treasury, escrow, locker, supply, curveSupply] = await Promise.all([
+      read("quoteToken"),
+      read("treasury"),
+      read("escrow"),
+      read("locker"),
+      read("SUPPLY"),
+      read("CURVE_SUPPLY"),
+    ]);
+    if (lower(quote) !== lower(deployment.quoteToken))
+      throw new Error(
+        `Configured ${deployment.kind} launchpad has an unexpected quote token.`,
       );
+    if (deployment.kind === "weth") {
+      const [storkOracle, maxOracleAge, usdLaunchFee] = await Promise.all([
+        read("storkOracle"),
+        read("MAX_ORACLE_AGE"),
+        read("USD_LAUNCH_FEE"),
+      ]);
+      if (
+        lower(storkOracle) !== "0xacc0a0cf13571d30b4b8637996f5d6d774d4fd62" ||
+        maxOracleAge !== 1800n ||
+        usdLaunchFee !== 10n ** 18n
+      )
+        throw new Error("Configured launchpad does not match the RISE Stork oracle fee release.");
+    } else {
+      const fee = await client.readContract({
+        address: deployment.address,
+        abi: parseAbi(["function LAUNCH_FEE() view returns (uint256)"]),
+        functionName: "LAUNCH_FEE",
+      });
+      if (fee !== 1_000_000n)
+        throw new Error("Configured USDC.e launchpad has unexpected quote or fee policy.");
     }
-  });
+    supplies.set(launchpad, { supply, curveSupply });
+    quotesByLaunchpad.set(launchpad, lower(quote));
+    quoteDecimalsByLaunchpad.set(launchpad, deployment.quoteDecimals);
+    // Roles the ledger stream reads logs from; none of these addresses is a user for stats or holders.
+    const buybackTreasury = await client.readContract({
+      address: escrow,
+      abi: parseAbi(["function buybackTreasury() view returns (address)"]),
+      functionName: "buybackTreasury",
+    });
+    if (deployment.kind === "usdc") {
+      const singletonRead = (address, functionName) => client.readContract({
+        address,
+        abi: singletonAbi,
+        functionName,
+      });
+      const [decimals, escrowLaunchpad, escrowQuote, lockerLaunchpad, lockerEscrow,
+        buybackLaunchpad, buybackEscrow, buybackQuote] = await Promise.all([
+        client.readContract({ address: quote, abi: decimalsAbi, functionName: "decimals" }),
+        singletonRead(escrow, "launchpad"),
+        singletonRead(escrow, "quoteToken"),
+        singletonRead(locker, "launchpad"),
+        singletonRead(locker, "escrow"),
+        singletonRead(buybackTreasury, "launchpad"),
+        singletonRead(buybackTreasury, "escrow"),
+        singletonRead(buybackTreasury, "quoteToken"),
+      ]);
+      if (
+        decimals !== 6 ||
+        lower(escrowLaunchpad) !== launchpad ||
+        lower(escrowQuote) !== lower(quote) ||
+        lower(lockerLaunchpad) !== launchpad ||
+        lower(lockerEscrow) !== lower(escrow) ||
+        lower(buybackLaunchpad) !== launchpad ||
+        lower(buybackEscrow) !== lower(escrow) ||
+        lower(buybackQuote) !== lower(quote)
+      )
+        throw new Error("USDC.e singleton back-pointers do not match the configured launchpad.");
+    }
+    const accounts = [
+      { role: "launchpad", address: launchpad },
+      { role: "quote", address: lower(quote) },
+      { role: "treasury", address: lower(treasury) },
+      { role: "escrow", address: lower(escrow) },
+      { role: "buybackTreasury", address: lower(buybackTreasury) },
+      { role: "locker", address: lower(locker) },
+      ...config.protocolAccounts,
+    ];
+    await transaction(async (db) => {
+      await db.query(
+        `INSERT INTO chains (id,name,native_symbol,finality_confirmations)
+        VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET
+        name=EXCLUDED.name,native_symbol=EXCLUDED.native_symbol,finality_confirmations=EXCLUDED.finality_confirmations,enabled=true`,
+        [
+          config.chainId,
+          config.chainName,
+          config.nativeSymbol,
+          Number(config.confirmations),
+        ],
+      );
+      await requireKnownDeployments(db);
+      const known = await db.query(
+        "SELECT 1 FROM contract_deployments WHERE chain_id=$1 AND role='launchpad' AND address=$2",
+        [config.chainId, launchpad],
+      );
+      if (!known.rowCount && deployment.kind === "usdc") {
+        await db.query(
+          "UPDATE chain_cursors SET next_block=LEAST(next_block,$2::bigint) WHERE chain_id=$1 AND stream IN ('ledger','venue')",
+          [config.chainId, deployment.deploymentBlock.toString()],
+        );
+      }
+      await db.query(
+        `INSERT INTO contract_deployments (chain_id,role,address,version,deployment_block)
+        VALUES ($1,'launchpad',$2,$4,$3) ON CONFLICT (chain_id,role,address) DO UPDATE SET
+        deployment_block=EXCLUDED.deployment_block,active_until=NULL`,
+        [config.chainId, launchpad, deployment.deploymentBlock.toString(), deployment.kind === "usdc" ? "usdc-v1" : "oracle-v3"],
+      );
+      for (const account of accounts) {
+        await db.query(
+          `INSERT INTO protocol_accounts (chain_id,address,role,label,is_user_attributable)
+          VALUES ($1,$2,$3,$3,false) ON CONFLICT (chain_id,address,role) DO UPDATE SET is_user_attributable=false`,
+          [config.chainId, account.address, account.role],
+        );
+      }
+    });
+  }
 }
 
-async function indexFactoryRange(fromBlock, toBlock) {
-  const launchpad = config.launchpadAddress;
+async function indexFactoryRange(deployment, fromBlock, toBlock) {
+  const launchpad = deployment.address;
   const [launches, readies, aborts, graduations] = await Promise.all([
     client.getLogs({
       address: launchpad,
@@ -529,20 +601,20 @@ async function indexFactoryRange(fromBlock, toBlock) {
     }),
   ]);
   const timestamps = new Map();
-  const { supply, curveSupply } = supplies;
+  const { supply, curveSupply } = supplies.get(lower(launchpad));
 
   await transaction(async (db) => {
     const [replacedGraduations, replacedLifecycle] = await Promise.all([
       db.query(
         `SELECT token_address,pool_address FROM markets
-        WHERE chain_id=$1 AND pool_address IS NOT NULL AND graduation_block BETWEEN $2 AND $3`,
-        [config.chainId, fromBlock.toString(), toBlock.toString()],
+        WHERE chain_id=$1 AND pool_address IS NOT NULL AND graduation_block BETWEEN $2 AND $3 AND launchpad_address=$4`,
+        [config.chainId, fromBlock.toString(), toBlock.toString(), lower(launchpad)],
       ),
       db.query(
         `SELECT DISTINCT token_address FROM markets m JOIN chain_logs l
           ON l.chain_id=m.chain_id AND l.address=$4 AND l.orphaned=false AND l.block_number BETWEEN $2 AND $3
           AND l.topic0=ANY($5::text[]) AND l.topics->>1=('0x' || lpad(substr(m.token_address,3),64,'0'))
-        WHERE m.chain_id=$1 AND m.orphaned=false`,
+        WHERE m.chain_id=$1 AND m.orphaned=false AND m.launchpad_address=$4`,
         [
           config.chainId,
           fromBlock.toString(),
@@ -569,12 +641,12 @@ async function indexFactoryRange(fromBlock, toBlock) {
       ],
     );
     await db.query(
-      "UPDATE markets SET orphaned=true WHERE chain_id=$1 AND launch_block BETWEEN $2 AND $3",
-      [config.chainId, fromBlock.toString(), toBlock.toString()],
+      "UPDATE markets SET orphaned=true WHERE chain_id=$1 AND launch_block BETWEEN $2 AND $3 AND launchpad_address=$4",
+      [config.chainId, fromBlock.toString(), toBlock.toString(), lower(launchpad)],
     );
     await db.query(
-      "UPDATE markets SET graduated=false,pool_address=NULL,graduation_block=NULL,graduated_at=NULL WHERE chain_id=$1 AND graduation_block BETWEEN $2 AND $3",
-      [config.chainId, fromBlock.toString(), toBlock.toString()],
+      "UPDATE markets SET graduated=false,pool_address=NULL,graduation_block=NULL,graduated_at=NULL WHERE chain_id=$1 AND graduation_block BETWEEN $2 AND $3 AND launchpad_address=$4",
+      [config.chainId, fromBlock.toString(), toBlock.toString(), lower(launchpad)],
     );
     if (replacedPools.length) {
       await db.query(
@@ -802,17 +874,17 @@ async function indexFactoryRange(fromBlock, toBlock) {
     }
 
     await db.query(
-      `INSERT INTO chain_cursors (chain_id, stream, next_block) VALUES ($1,'factory',$2)
+      `INSERT INTO chain_cursors (chain_id, stream, next_block) VALUES ($1,$3,$2)
        ON CONFLICT (chain_id, stream) DO UPDATE SET next_block = EXCLUDED.next_block, updated_at = now()`,
-      [config.chainId, (toBlock + 1n).toString()],
+      [config.chainId, (toBlock + 1n).toString(), streamName("factory", deployment)],
     );
   });
 }
 
-async function indexTradeRange(fromBlock, toBlock, onEvent) {
-  const launchpad = lower(config.launchpadAddress);
+async function indexTradeRange(deployment, fromBlock, toBlock, onEvent) {
+  const launchpad = lower(deployment.address);
   const logs = await client.getLogs({
-    address: config.launchpadAddress,
+    address: deployment.address,
     event: tradeEvent,
     fromBlock,
     toBlock,
@@ -878,7 +950,7 @@ async function indexTradeRange(fromBlock, toBlock, onEvent) {
       const curveQuote = isBuy
         ? quoteAmount - fee - tax - antiSnipeTax
         : quoteAmount + fee + tax;
-      const soldAfter = supplies.supply - virtualToken;
+      const soldAfter = supplies.get(launchpad).supply - virtualToken;
       await db.query(
         `INSERT INTO trades
           (logical_id, chain_id, block_hash, block_number, transaction_hash, transaction_index, log_index,
@@ -1023,9 +1095,9 @@ async function indexTradeRange(fromBlock, toBlock, onEvent) {
     // Leaderboards are recomputed at publish time from the tick, never inside this transaction.
     if (affectedTraders.size) wroteRows = true;
     await db.query(
-      `INSERT INTO chain_cursors (chain_id, stream, next_block) VALUES ($1,'trades',$2)
+      `INSERT INTO chain_cursors (chain_id, stream, next_block) VALUES ($1,$3,$2)
        ON CONFLICT (chain_id, stream) DO UPDATE SET next_block = EXCLUDED.next_block, updated_at = now()`,
-      [config.chainId, (toBlock + 1n).toString()],
+      [config.chainId, (toBlock + 1n).toString(), streamName("trades", deployment)],
     );
   });
 
@@ -1089,7 +1161,7 @@ async function recordProtocolFlow(
 async function indexLedgerRange(fromBlock, toBlock) {
   const [marketsResult, accountsResult] = await Promise.all([
     pool.query(
-      "SELECT token_address FROM markets WHERE chain_id=$1 AND orphaned=false",
+      "SELECT token_address,launchpad_address FROM markets WHERE chain_id=$1 AND orphaned=false",
       [config.chainId],
     ),
     pool.query("SELECT role,address FROM protocol_accounts WHERE chain_id=$1", [
@@ -1097,6 +1169,9 @@ async function indexLedgerRange(fromBlock, toBlock) {
     ]),
   ]);
   const tokens = marketsResult.rows.map((row) => row.token_address);
+  const quoteByToken = new Map(marketsResult.rows.map((row) => [
+    row.token_address, quotesByLaunchpad.get(row.launchpad_address),
+  ]));
   const roles = new Map();
   for (const row of accountsResult.rows) {
     const current = roles.get(row.role) || [];
@@ -1113,7 +1188,7 @@ async function indexLedgerRange(fromBlock, toBlock) {
       logsFor(role("locker"), lpFeesClaimedEvent, fromBlock, toBlock),
     ]);
   const timestamps = new Map();
-  const quoteAddress = role("quote")[0] || null;
+  const originalQuote = quotesByLaunchpad.get(lower(config.launchpadAddress));
   const affectedWallets = new Set();
   for (const log of transfers) {
     const from = lower(log.args.from);
@@ -1218,7 +1293,7 @@ async function indexLedgerRange(fromBlock, toBlock) {
       const occurredAt = await occurrence(log);
       await recordProtocolFlow(db, log, occurredAt, "pool_fee", {
         marketTokenAddress: lower(log.args.token),
-        assetAddress: quoteAddress,
+        assetAddress: quoteByToken.get(lower(log.args.token)) ?? null,
         amount: log.args.quoteAmount,
         metadata: {
           poolAddress: lower(log.args.pool),
@@ -1237,7 +1312,7 @@ async function indexLedgerRange(fromBlock, toBlock) {
         poolResult.rows[0]?.pool_address || lower(log.address);
       const id = await recordProtocolFlow(db, log, occurredAt, "buyback", {
         marketTokenAddress: token,
-        assetAddress: quoteAddress,
+        assetAddress: originalQuote,
         fromAddress: lower(log.address),
         amount: log.args.quoteSpent,
         metadata: {
@@ -1302,14 +1377,10 @@ async function pairForPool(poolAddress) {
 }
 
 async function indexVenueRange(fromBlock, toBlock) {
-  const [marketsResult, quoteResult, existingResult] = await Promise.all([
+  const [marketsResult, existingResult] = await Promise.all([
     pool.query(
-      `SELECT token_address,pool_address FROM markets
+      `SELECT token_address,pool_address,launchpad_address FROM markets
       WHERE chain_id=$1 AND orphaned=false AND graduated=true AND pool_address IS NOT NULL`,
-      [config.chainId],
-    ),
-    pool.query(
-      "SELECT address FROM protocol_accounts WHERE chain_id=$1 AND role='quote' LIMIT 1",
       [config.chainId],
     ),
     pool.query(
@@ -1326,8 +1397,7 @@ async function indexVenueRange(fromBlock, toBlock) {
     );
     return;
   }
-  const quoteAddress = quoteResult.rows[0]?.address;
-  if (marketsResult.rowCount && !quoteAddress) {
+  if (marketsResult.rows.some((market) => !quotesByLaunchpad.has(market.launchpad_address))) {
     throw new Error(
       "Cannot index venue swaps before the factory quote asset is discovered.",
     );
@@ -1353,7 +1423,7 @@ async function indexVenueRange(fromBlock, toBlock) {
   );
   for (const [poolAddress, market] of marketByPool) {
     const pair = pairs.get(poolAddress);
-    const expected = new Set([market.token_address, quoteAddress]);
+    const expected = new Set([market.token_address, quotesByLaunchpad.get(market.launchpad_address)]);
     if (
       !expected.has(pair.token0) ||
       !expected.has(pair.token1) ||
@@ -1405,6 +1475,7 @@ async function indexVenueRange(fromBlock, toBlock) {
       const isBuy = tokenAmountOut > 0n;
       const tokenAmount = isBuy ? tokenAmountOut : tokenAmountIn;
       const quoteAmount = isBuy ? quoteAmountIn : quoteAmountOut;
+      const quoteAddress = quotesByLaunchpad.get(market.launchpad_address);
       if (tokenAmount === 0n || quoteAmount === 0n) continue;
 
       await recordOccurrence(db, log);
@@ -1412,7 +1483,11 @@ async function indexVenueRange(fromBlock, toBlock) {
       await recordBlock(db, block);
       const occurredAt = new Date(Number(block.timestamp) * 1_000);
       const id = logicalId(log);
-      const priceX18 = (quoteAmount * 1_000_000_000_000_000_000n) / tokenAmount;
+      const priceX18 = quotePriceX18(
+        quoteAmount,
+        tokenAmount,
+        quoteDecimalsByLaunchpad.get(market.launchpad_address),
+      );
       await db.query(
         `INSERT INTO venue_swaps
           (logical_id,chain_id,block_hash,block_number,transaction_hash,transaction_index,log_index,
@@ -1472,11 +1547,12 @@ async function indexVenueRange(fromBlock, toBlock) {
   });
 }
 
-async function scanStream(stream, safeHead, scan) {
-  const stored = await cursor(stream);
+async function scanStream(stream, safeHead, scan, deployment) {
+  const stored = await cursor(stream, deployment);
+  const startBlock = deployment?.deploymentBlock ?? config.deploymentBlock;
   let fromBlock =
-    stored > REORG_OVERLAP ? stored - REORG_OVERLAP : config.deploymentBlock;
-  if (fromBlock < config.deploymentBlock) fromBlock = config.deploymentBlock;
+    stored > REORG_OVERLAP ? stored - REORG_OVERLAP : startBlock;
+  if (fromBlock < startBlock) fromBlock = startBlock;
   let wrote = false;
   while (fromBlock <= safeHead) {
     const toBlock =
@@ -1512,9 +1588,15 @@ export function startIndexer({ onEvent, onError } = {}) {
       })
     )
       return;
+    const tradeCursors = await Promise.all(
+      config.deployments.map((deployment) => cursor("trades", deployment)),
+    );
     const asOfBlock = publishAsOfBlock({
       head,
-      cursors: { trades: await cursor("trades"), ledger: await cursor("ledger") },
+      cursors: {
+        trades: tradeCursors.reduce((minimum, value) => value < minimum ? value : minimum),
+        ledger: await cursor("ledger"),
+      },
     });
     if (asOfBlock === null) return;
     try {
@@ -1571,13 +1653,14 @@ export function startIndexer({ onEvent, onError } = {}) {
         const safeHead =
           head > config.confirmations ? head - config.confirmations : 0n;
         if (safeHead >= config.deploymentBlock) {
-          await scanStream("factory", safeHead, indexFactoryRange);
-          if (
-            await scanStream("trades", safeHead, (from, to) =>
-              indexTradeRange(from, to, onEvent),
-            )
-          )
-            leaderboardDirty = true;
+          for (const deployment of config.deployments) {
+            if (safeHead < deployment.deploymentBlock) continue;
+            await scanStream("factory", safeHead, (from, to) =>
+              indexFactoryRange(deployment, from, to), deployment);
+            if (await scanStream("trades", safeHead, (from, to) =>
+              indexTradeRange(deployment, from, to, onEvent), deployment))
+              leaderboardDirty = true;
+          }
           if (await scanStream("ledger", safeHead, indexLedgerRange))
             leaderboardDirty = true;
           await scanStream("venue", safeHead, indexVenueRange);

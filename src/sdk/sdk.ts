@@ -14,6 +14,7 @@ import {
   decodeEventLog,
   getAddress,
   keccak256,
+  parseAbi,
   zeroAddress,
   type Address,
   type Hash,
@@ -23,6 +24,7 @@ import {
   applySlippage,
   createDeadline,
   maximumLaunchFee,
+  RISE_USDC_E,
   validateTokenInput,
   type CurveballDeployment,
   type TokenInput,
@@ -219,6 +221,7 @@ export function createCurveballSdk(
 ) {
   const launchpad = deployment.launchpad;
   const chainId = deployment.chainId;
+  const usesUsdc = deployment.quoteKind === "usdc";
   let walletCapPromise: Promise<bigint> | undefined;
   function getWalletCapBps() {
     walletCapPromise ??= actions
@@ -372,13 +375,17 @@ export function createCurveballSdk(
     );
   }
 
-  const readQuoteToken = () =>
-    actions.readContract(config, {
+  const readQuoteToken = async () => {
+    const asset = await actions.readContract(config, {
       address: launchpad,
       abi: curveLaunchpadAbi,
       functionName: "quoteToken",
       chainId,
     });
+    if (usesUsdc && getAddress(asset) !== RISE_USDC_E)
+      throw new CurveballSdkError("Unexpected quote asset for the USDC.e launchpad.");
+    return asset;
+  };
 
   async function readMarket(token: Address) {
     const market = await actions.readContract(config, {
@@ -522,9 +529,7 @@ export function createCurveballSdk(
     let wrapped = 0n;
     if (balance < amount) {
       if (!options.wrap)
-        throw new CurveballSdkError(
-          "Your token balance is too low for this sale.",
-        );
+        throw new CurveballSdkError("Your token balance is too low for this transaction.");
       wrapped = amount - balance;
       const native = await actions.getBalance(config, {
         address: account,
@@ -612,6 +617,15 @@ export function createCurveballSdk(
 
   async function readLaunchPolicy() {
     const readLaunchFee = async () => {
+      if (usesUsdc) {
+        const fee = await actions.readContract(config, {
+          address: launchpad,
+          abi: parseAbi(["function quoteLaunchFee() view returns (uint256)"]),
+          functionName: "quoteLaunchFee",
+          chainId,
+        });
+        return { fee, maximum: fee };
+      }
       const [fee] = await actions.readContract(config, {
         address: launchpad,
         abi: curveLaunchpadAbi,
@@ -702,7 +716,7 @@ export function createCurveballSdk(
       wallet,
       quote,
       maxLaunchFee + initialBuy,
-      { wrap: true, onPhase: onProgress },
+      { wrap: !usesUsdc, onPhase: onProgress },
     );
     const meta = { name: token.name, symbol: token.symbol, uri: token.uri };
     const simulation = await simulateAfterApproval(
@@ -779,7 +793,7 @@ export function createCurveballSdk(
     const { tokenSupply } = await getSupplies();
     const asset = side === "buy" ? await readQuoteToken() : tokenAddress;
     const { approved, wrapped } = await ensureApproval(wallet, asset, input, {
-      wrap: side === "buy",
+      wrap: side === "buy" && !usesUsdc,
       onPhase: (phase) => onProgress?.(phase),
     });
     const quotedOutput = await quoteTrade(side, tokenAddress, input);
@@ -899,7 +913,7 @@ export function createCurveballSdk(
     const asset = side === "buy" ? route.quoteToken : route.tokenAddress;
     const { approved, wrapped } = await ensureApproval(wallet, asset, input, {
       spender: adapter,
-      wrap: side === "buy",
+      wrap: side === "buy" && !usesUsdc,
       onPhase: (phase) => onProgress?.(phase),
     });
     if ((await poolAmountOut(side, route, input)) < minimumOutput)

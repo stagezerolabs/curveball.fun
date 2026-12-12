@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import type { MouseEvent, ReactNode } from "react";
-import { formatEther, formatUnits, parseAbi, parseEther } from "viem";
+import { formatEther, formatUnits, parseAbi } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import {
   activeChainId,
   activeSwapAdapterAddress,
+  usdcSwapAdapterAddress,
   launchpadAddress,
 } from "../lib/web3";
-import { factoryForToken } from "../lib/marketFactories";
+import { factoryForToken, isUsdcFactory } from "../lib/marketFactories";
 import {
   poolTradeAvailability,
   selectTradeState,
@@ -24,10 +25,9 @@ import type { Address } from "viem";
 import type { Token } from "../types";
 import { tradeButtonLabel } from "../lib/tradeProgress";
 import { formatUsd, useEthUsdRate } from "./UsdAmount";
-import { stablecoinBuySdk } from "../lib/stablecoinTrading";
+import { parsePaymentAmount, stablecoinBuySdk } from "../lib/stablecoinTrading";
 import { useStablecoinQuote } from "../lib/useStablecoinQuote";
 import { useQueryClient } from "@tanstack/react-query";
-import "./tradePayment.css";
 import { routeHref } from "../app/routeTree";
 import { StablecoinTradeReview } from "./StablecoinTradeReview";
 import type { StablecoinBuyQuote } from "../sdk/stablecoinBuy";
@@ -122,11 +122,13 @@ export function TradePanel({
   const marketFactory = launchpadAddress
     ? factoryForToken(token.factory)
     : undefined;
+  const usesUsdc = isUsdcFactory(token.factory);
+  const quoteDecimals = usesUsdc ? 6 : 18;
   const venue = tradeVenueForMarket(token);
   const poolMode = venue === "pool";
   const graduatedVenue = venue !== "curve";
-  const stablecoinAvailable = Boolean(stablecoinBuySdk) && (venue === "curve" || (venue === "pool" && Boolean(activeSwapAdapterAddress)));
-  const stablecoinSelected = side === "buy" && payment === "usdc";
+  const stablecoinAvailable = !usesUsdc && Boolean(stablecoinBuySdk) && (venue === "curve" || (venue === "pool" && Boolean(activeSwapAdapterAddress)));
+  const stablecoinSelected = stablecoinAvailable && side === "buy" && payment === "usdc";
   const stable = useStablecoinQuote({
     token: token.address,
     amount,
@@ -139,7 +141,7 @@ export function TradePanel({
   });
   const paymentDecimals = stablecoinSelected
     ? (stablecoinBuySdk?.route.decimals ?? 6)
-    : 18;
+    : side === "buy" ? quoteDecimals : 18;
 
   useEffect(() => {
     if (side === "sell") setPayment("weth");
@@ -216,7 +218,7 @@ export function TradePanel({
   const poolAvailability = poolTradeAvailability({
     venue,
     paused: poolPauseError ? undefined : poolPaused,
-    adapter: activeSwapAdapterAddress,
+    adapter: usesUsdc ? usdcSwapAdapterAddress : activeSwapAdapterAddress,
   });
   const poolQuoteReady =
     poolMode &&
@@ -290,7 +292,7 @@ export function TradePanel({
   const quoteFailed =
     !stablecoinSelected && quoteError === tradeQuoteKey(token, side, amount);
   const received =
-    visibleQuote !== null ? Number(formatEther(visibleQuote)) : null;
+    visibleQuote !== null ? Number(formatUnits(visibleQuote, side === "sell" ? quoteDecimals : 18)) : null;
   const atLeast = stablecoinSelected
     ? stable.quote
       ? Number(formatEther(stable.quote.minimumTokens))
@@ -303,17 +305,18 @@ export function TradePanel({
   const input = Number(amount);
   let inputWei = 0n;
   try {
-    inputWei = stablecoinSelected ? stable.amountIn : parseEther(amount || "0");
+    inputWei = stablecoinSelected ? stable.amountIn : parsePaymentAmount(amount || "0", paymentDecimals);
   } catch {
     /* Invalid input remains disabled. */
   }
   const buyFunding =
-    side === "buy" && !stablecoinSelected
+    side === "buy" && !stablecoinSelected && !usesUsdc
       ? getBuyFundingState(amount, assetBalance, nativeBalance?.value)
       : null;
   const presetBalance =
     side === "buy" &&
     !stablecoinSelected &&
+    !usesUsdc &&
     assetBalance !== undefined &&
     nativeBalance
       ? assetBalance +
@@ -606,7 +609,7 @@ export function TradePanel({
           input > 0 && <UsdHint weth={input} />}
       </div>
 
-      {side === "buy" && !stablecoinSelected && (
+      {side === "buy" && !stablecoinSelected && !usesUsdc && (
         <TradeFundingStatus
           amount={amount}
           wethBalance={assetBalance}
@@ -625,7 +628,7 @@ export function TradePanel({
             ) : (
               <>
                 <TokenAmount value={received} symbol={receiving} />
-                {side === "sell" && <UsdHint weth={received} />}
+                {side === "sell" && !usesUsdc && <UsdHint weth={received} />}
               </>
             )
           }
@@ -703,6 +706,7 @@ export function TradePanel({
             isPending ||
             inputWei <= 0n ||
             buyFunding?.canFund === false ||
+            (usesUsdc && (assetBalance === undefined || inputWei > assetBalance)) ||
             (stablecoinSelected &&
               (!stablecoinAvailable ||
                 !stable.quote ||

@@ -31,12 +31,14 @@ async function pulseTrades(
           bucketSeconds,
           asOf,
           blockedAddresses,
+          config.launchpadAddress.toLowerCase(),
         ])
       : pool.query(nowPulseSql, [
           config.chainId,
           interval,
           asOf,
           blockedAddresses,
+          config.launchpadAddress.toLowerCase(),
         ])
   ).then((result) => ({
     // SQL aggregates exact market totals and ranks candidates before transfer.

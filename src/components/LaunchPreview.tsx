@@ -6,6 +6,7 @@ type LaunchPreviewProps = {
   name: string;
   symbol: string;
   creatorTaxBps: number;
+  quoteSymbol?: string;
   walletCapBps?: number;
   buybackShareBps?: number;
   buybackUnavailable: boolean;
@@ -27,6 +28,7 @@ export function LaunchPreview({
   name,
   symbol,
   creatorTaxBps,
+  quoteSymbol = "WETH",
   walletCapBps,
   buybackShareBps,
   buybackUnavailable,
@@ -110,7 +112,7 @@ export function LaunchPreview({
                   </div>
                   <div className="launch-preview-pair">
                     <span>Paired with</span>
-                    <strong>WETH</strong>
+                    <strong>{quoteSymbol}</strong>
                   </div>
                 </div>
                 {showAllocation && (

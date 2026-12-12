@@ -17,6 +17,7 @@ export async function refreshPerformanceSnapshot(db, address, asOfBlock) {
         floor(LEAST(cp.known_basis_token_balance,GREATEST(0,COALESCE(tb.balance,cp.known_basis_token_balance)))*
           COALESCE(ms.current_price_x18,0)/1000000000000000000) AS market_value
       FROM curve_positions cp
+      JOIN markets m ON m.chain_id=cp.chain_id AND m.token_address=cp.token_address
       LEFT JOIN market_stats ms ON ms.chain_id=cp.chain_id AND ms.token_address=cp.token_address
       LEFT JOIN LATERAL (
         SELECT SUM(CASE WHEN at.to_address=cp.trader_address THEN at.amount ELSE 0 END)-
@@ -24,7 +25,7 @@ export async function refreshPerformanceSnapshot(db, address, asOfBlock) {
         FROM asset_transfers at WHERE at.chain_id=cp.chain_id AND at.token_address=cp.token_address
           AND at.orphaned=false AND (at.to_address=cp.trader_address OR at.from_address=cp.trader_address)
       ) tb ON true
-      WHERE cp.chain_id=$1 AND cp.trader_address=$2
+      WHERE cp.chain_id=$1 AND cp.trader_address=$2 AND m.launchpad_address=$5
     ), position_totals AS (
       SELECT COALESCE(SUM(realized_pnl_quote),0) AS realized_pnl,
         COALESCE(SUM(market_value-remaining_cost_basis_quote),0) AS unrealized_pnl,
@@ -37,7 +38,7 @@ export async function refreshPerformanceSnapshot(db, address, asOfBlock) {
     ), trade_totals AS (
       SELECT COUNT(*) AS trade_count,COALESCE(SUM(gross_curve_quote),0) AS gross_volume,
         COALESCE(SUM(net_trader_quote),0) AS cash_turnover
-      FROM trades WHERE chain_id=$1 AND trader_address=$2 AND orphaned=false
+      FROM trades WHERE chain_id=$1 AND trader_address=$2 AND orphaned=false AND launchpad_address=$5
     )
     INSERT INTO trader_performance_snapshots
       (chain_id,address,period,as_of_block,realized_pnl_quote,unrealized_pnl_quote,invested_quote,
@@ -57,7 +58,7 @@ export async function refreshPerformanceSnapshot(db, address, asOfBlock) {
       concentration_bps=EXCLUDED.concentration_bps,trade_count=EXCLUDED.trade_count,
       market_count=EXCLUDED.market_count,profitable_market_count=EXCLUDED.profitable_market_count,
       calculated_at=now()`,
-    [config.chainId, address, asOfBlock.toString(), PERFORMANCE_SNAPSHOT_METHODOLOGY],
+    [config.chainId, address, asOfBlock.toString(), PERFORMANCE_SNAPSHOT_METHODOLOGY, config.launchpadAddress.toLowerCase()],
   );
 }
 
@@ -80,17 +81,17 @@ export async function loadLeaderboardInputs(
   db,
   asOfBlock,
   asOfTime,
-  { chainId = config.chainId, rules = config.leaderboardRules } = {},
+  { chainId = config.chainId, rules = config.leaderboardRules, launchpadAddress = config.launchpadAddress } = {},
 ) {
   const block = asOfBlock.toString();
-  const marketScope = `SELECT token_address FROM markets WHERE chain_id=$1 AND orphaned=false`;
+  const marketScope = `SELECT token_address FROM markets WHERE chain_id=$1 AND orphaned=false AND launchpad_address=$3`;
   const [marketRows, tradeRows, transferRows, protocolRows, followRows] = await Promise.all([
     db.query(
       `SELECT m.token_address,m.creator_address,m.launchpad_address,m.launch_block,
         EXTRACT(EPOCH FROM m.launched_at)::bigint AS launched_at_epoch,
         m.initial_virtual_quote,m.total_supply,m.fee_bps,m.creator_tax_bps,m.state,m.graduation_block
-      FROM markets m WHERE m.chain_id=$1 AND m.orphaned=false AND m.launch_block<=$2`,
-      [chainId, block],
+      FROM markets m WHERE m.chain_id=$1 AND m.orphaned=false AND m.launch_block<=$2 AND m.launchpad_address=$3`,
+      [chainId, block, launchpadAddress.toLowerCase()],
     ),
     db.query(
       `SELECT t.token_address,t.trader_address,t.is_buy,t.token_amount,t.net_trader_quote,
@@ -99,7 +100,7 @@ export async function loadLeaderboardInputs(
       FROM trades t WHERE t.chain_id=$1 AND t.block_number<=$2 AND t.orphaned=false
         AND t.token_address IN (${marketScope})
       ORDER BY t.block_number,t.transaction_index NULLS LAST,t.log_index`,
-      [chainId, block],
+      [chainId, block, launchpadAddress.toLowerCase()],
     ),
     db.query(
       `SELECT a.token_address,a.from_address,a.to_address,a.amount,a.block_number,
@@ -107,7 +108,7 @@ export async function loadLeaderboardInputs(
       FROM asset_transfers a WHERE a.chain_id=$1 AND a.block_number<=$2 AND a.orphaned=false
         AND a.token_address IN (${marketScope})
       ORDER BY a.block_number,a.transaction_index NULLS LAST,a.log_index`,
-      [chainId, block],
+      [chainId, block, launchpadAddress.toLowerCase()],
     ),
     db.query("SELECT DISTINCT address FROM protocol_accounts WHERE chain_id=$1", [chainId]),
     db.query(
@@ -234,10 +235,10 @@ export async function publishLeaderboards(
   db,
   asOfBlock,
   asOfTime = new Date(),
-  { chainId = config.chainId, rules = config.leaderboardRules } = {},
+  { chainId = config.chainId, rules = config.leaderboardRules, launchpadAddress = config.launchpadAddress } = {},
 ) {
   const started = Date.now();
-  const inputs = await loadLeaderboardInputs(db, asOfBlock, asOfTime, { chainId, rules });
+  const inputs = await loadLeaderboardInputs(db, asOfBlock, asOfTime, { chainId, rules, launchpadAddress });
   const { categories, evaluations } = evaluateLeaderboards({ ...inputs, rules });
   const summary = {
     asOfBlock: asOfBlock.toString(),

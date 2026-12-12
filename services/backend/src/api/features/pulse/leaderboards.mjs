@@ -68,6 +68,7 @@ export async function followingActivity(viewer) {
     config.chainId,
     followed,
     [...graph.blocked],
+    config.launchpadAddress.toLowerCase(),
   ]);
   return {
     scope: "following",

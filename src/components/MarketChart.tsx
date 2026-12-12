@@ -1,3 +1,4 @@
+import { QuoteAmount } from "./QuoteAmount";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as echarts from "echarts/core";
@@ -11,7 +12,7 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 import { usePublicClient } from "wagmi";
 import { MarketActivity } from "./MarketActivity";
-import { UsdAmount, useEthUsdRate } from "./UsdAmount";
+import { useEthUsdRate } from "./UsdAmount";
 import { curveLaunchpadAbi } from "../sdk/contracts";
 import { activeChainId, activeDeploymentBlock } from "../lib/web3";
 import {
@@ -173,7 +174,7 @@ async function loadTradePoints(client: ChartClient, token: Token) {
   const newPoints = logs.flatMap((log): TradePoint[] => {
     const blockNumber = log.blockNumber;
     if (!blockNumber) return [];
-    const point = tradeLogToPoint(log.args, timestamps.get(blockNumber));
+    const point = tradeLogToPoint(log.args, timestamps.get(blockNumber), token.quoteDecimals);
     return point ? [point] : [];
   });
   const points = cached ? [...cached.points, ...newPoints] : newPoints;
@@ -362,6 +363,7 @@ export function MarketChart({
         interval,
         usdPerEth,
         chartStyle,
+        token.quoteSymbol,
       ),
       { replaceMerge: ["series"] },
     );
@@ -373,7 +375,7 @@ export function MarketChart({
       setHover(candles[candles.length - 1]);
     }
     return undefined;
-  }, [candles, interval, chartStyle, themeVersion, usdPerEth]);
+  }, [candles, interval, chartStyle, themeVersion, usdPerEth, token.quoteSymbol]);
 
   return (
     <>
@@ -389,13 +391,13 @@ export function MarketChart({
             <div>
               <dt>Mcap</dt>
               <dd>
-                <UsdAmount weth={hover?.close} compact />
+                <QuoteAmount symbol={token.quoteSymbol} value={hover?.close} compact />
               </dd>
             </div>
             <div>
               <dt>Vol</dt>
               <dd>
-                <UsdAmount weth={hover?.volume} compact />
+                <QuoteAmount symbol={token.quoteSymbol} value={hover?.volume} compact />
               </dd>
             </div>
           </dl>
