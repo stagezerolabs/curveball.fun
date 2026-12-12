@@ -2,6 +2,7 @@ import { parseEther } from "viem";
 import { NATIVE_GAS_RESERVE } from "../sdk/sdk";
 
 export type InitialBuyPercent = 0 | 25 | 50 | 100;
+export const USDC_LAUNCH_ENABLED = false;
 export const LAUNCH_GAS_RESERVE = NATIVE_GAS_RESERVE * 3n;
 const BPS = 10_000n;
 

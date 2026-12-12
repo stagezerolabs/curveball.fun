@@ -15,7 +15,7 @@ import {
 import { readableError } from "../lib/errors";
 import { formatTradeAmount } from "../lib/format.js";
 import { PendingTransactionError } from "../sdk/sdk";
-import { hasPublishedArtwork } from "../lib/launchForm";
+import { hasPublishedArtwork, USDC_LAUNCH_ENABLED } from "../lib/launchForm";
 import { tradeQuoteKey, tradeVenueForMarket } from "../lib/marketState";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import { isUsdcFactory, sdkForMarket } from "../lib/marketFactories";
@@ -654,6 +654,8 @@ export const useStore = create(
         try {
           const initialBuy = String(form.get("initialBuy") ?? "").trim();
           const usesUsdc = form.get("launchQuote") === "usdc";
+          if (usesUsdc && !USDC_LAUNCH_ENABLED)
+            throw Error("Only WETH launches are currently available.");
           const factory = usesUsdc ? usdcLaunchpadAddress : launchpadAddress;
           if (!factory) throw Error("This launchpad is unavailable.");
           const sdk = sdkForMarket(factory);

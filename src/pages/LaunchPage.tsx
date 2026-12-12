@@ -24,6 +24,7 @@ import {
   initialBuyFromAvailableBalance,
   launchFundingState,
   LAUNCH_GAS_RESERVE,
+  USDC_LAUNCH_ENABLED,
   percentToBps,
   type InitialBuyPercent,
 } from "../lib/launchForm";
@@ -156,7 +157,9 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
   const [imageError, setImageError] = useState("");
   const { address } = useAccount();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
-  const [usesUsdc, setUsesUsdc] = useState(false);
+  const [usdcSelected, setUsesUsdc] = useState(false);
+  const usdcLaunchAvailable = USDC_LAUNCH_ENABLED && Boolean(usdcLaunchpadAddress);
+  const usesUsdc = usdcLaunchAvailable && usdcSelected;
   const launchpadAddress = usesUsdc ? usdcLaunchpadAddress : wethLaunchpadAddress;
   const quoteDecimals = usesUsdc ? 6 : 18;
   const quoteSymbol = usesUsdc ? "USDC.e" : "WETH";
@@ -770,7 +773,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               )}
             </div>
 
-            {usdcLaunchpadAddress && (
+            {usdcLaunchAvailable ? (
               <fieldset className="launch-quote" disabled={isPending || feeReviewOpen}>
                 <legend>Market quote asset</legend>
                 <div className="launch-quote-options">
@@ -796,6 +799,15 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                       </span>
                     </label>
                   ))}
+                </div>
+              </fieldset>
+            ) : (
+              <fieldset className="launch-quote">
+                <legend>Market quote asset</legend>
+                <div className="launch-quote-card launch-quote-card-fixed">
+                  <img className="launch-quote-icon" src={quoteAssets[0].icon} alt="" width="28" height="28" />
+                  <span className="launch-quote-name">{quoteAssets[0].label}</span>
+                  <span className="launch-quote-description">{quoteAssets[0].description}</span>
                 </div>
               </fieldset>
             )}
