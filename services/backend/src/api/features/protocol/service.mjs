@@ -1,6 +1,7 @@
 import { pool } from "../../../platform/db.mjs";
 import { config } from "../../../platform/config.mjs";
-import { loadProtocolAnalytics } from "../../../analytics/protocolAnalytics.mjs";
+import { loadProtocolAnalytics, loadProtocolBuybacks } from "../../../analytics/protocolAnalytics.mjs";
+import { decodeCursor, encodeCursor } from "../../transport/params.mjs";
 
 let analyticsSnapshot;
 let analyticsExpiresAt = 0;
@@ -21,6 +22,19 @@ export async function protocolAnalytics() {
       });
   }
   return analyticsRequest;
+}
+
+export async function protocolBuybacks(url) {
+  const rawCursor = url.searchParams.get("cursor");
+  const cursor = decodeCursor(rawCursor);
+  if (rawCursor && (
+    typeof cursor?.block !== "string" || !/^\d{1,78}$/.test(cursor.block) ||
+    typeof cursor.id !== "string" || !cursor.id || cursor.id.length > 256
+  )) {
+    throw Object.assign(new Error("The pagination cursor is invalid."), { status: 400 });
+  }
+  const result = await loadProtocolBuybacks(pool, config, cursor);
+  return { items: result.items, nextCursor: result.next ? encodeCursor(result.next) : null };
 }
 
 export async function protocolStats() {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import pg from "pg";
-import { loadProtocolAnalytics } from "../../src/analytics/protocolAnalytics.mjs";
+import { loadProtocolAnalytics, loadProtocolBuybacks } from "../../src/analytics/protocolAnalytics.mjs";
 
 // All fixtures live in connection-local temporary tables. No persistent rows are changed.
 const url = process.env.CURVEBALL_ANALYTICS_TEST_DATABASE_URL;
@@ -25,6 +25,8 @@ describe.skipIf(!url)("protocol analytics against Postgres", () => {
       CREATE TEMP TABLE protocol_accounts (chain_id int, role text, address text);
       CREATE TEMP TABLE market_stats (chain_id int, token_address text, latest_trade_at timestamptz, change_24h_bps int);
       CREATE TEMP TABLE assets (chain_id int, address text, metadata jsonb);
+      CREATE TEMP TABLE buyback_executions (logical_id text, chain_id int, token_address text, quote_spent numeric,
+        tokens_bought numeric, transaction_hash text, block_number numeric, block_timestamp timestamptz, orphaned boolean);
       INSERT INTO markets VALUES
         (1,'a','launchpad','creator','Alpha','A','alpha',now()-interval '5 days','graduated',true,false),
         (1,'b','launchpad','creator','Beta','B','beta',now()-interval '2 days','trading',false,false),
@@ -58,6 +60,15 @@ describe.skipIf(!url)("protocol analytics against Postgres", () => {
         (1,'foreign','{"creatorAmount":"999"}','fee_accrued','0x4200000000000000000000000000000000000006',false),
         (1,'a','{"creatorAmount":"999"}','fee_accrued','0x4200000000000000000000000000000000000006',true);
       INSERT INTO market_stats VALUES (1,'a',now(),250),(1,'b',now()-interval '2 days',300);
+      INSERT INTO buyback_executions VALUES
+        ('old',1,'a',10000000000000000,4000000000000000000,'old-tx',10,now()-interval '2 days',false),
+        ('earlier',1,'a',10000000000000000,3000000000000000000,'earlier-tx',10,now()-interval '2 days',false),
+        ('middle',1,'a',10000000000000000,5000000000000000000,'middle-tx',11,now()-interval '1 day',false),
+        ('latest',1,'a',20000000000000000,8000000000000000000,'latest-tx',12,now()-interval '2 hours',false),
+        ('orphaned',1,'a',990000000000000000,99000000000000000000,'orphaned-tx',13,now(),true),
+        ('orphaned-market',1,'orphan',990000000000000000,99000000000000000000,'orphaned-market-tx',13,now(),false),
+        ('foreign',1,'foreign',990000000000000000,99000000000000000000,'foreign-tx',14,now(),false),
+        ('other-chain',2,'a',990000000000000000,99000000000000000000,'other-chain-tx',14,now(),false);
       INSERT INTO chain_cursors VALUES (1,now());
     `);
     result = await loadProtocolAnalytics(db, {
@@ -94,6 +105,23 @@ describe.skipIf(!url)("protocol analytics against Postgres", () => {
     ).toBe(result.totals.volumeWei);
     expect(result.daily.reduce((sum, d) => sum + d.launches, 0)).toBe(3);
     expect(result.daily.reduce((sum, d) => sum + d.trades, 0)).toBe(4);
+  });
+  test("paginates confirmed buybacks three at a time without losing same-block executions", async () => {
+    const deployment = { chainId: 1, launchpadAddress: weth.address };
+    const first = await loadProtocolBuybacks(db, deployment, null);
+    expect(first.items).toMatchObject([
+      { id: "latest", transactionHash: "latest-tx", spentWethWei: "20000000000000000", burnedCurveWei: "8000000000000000000" },
+      { id: "middle", transactionHash: "middle-tx", burnedCurveWei: "5000000000000000000" },
+      { id: "old", transactionHash: "old-tx", burnedCurveWei: "4000000000000000000" },
+    ]);
+    expect(first.next).toEqual({ block: "10", id: "old" });
+    const second = await loadProtocolBuybacks(db, deployment, first.next);
+    expect(second.items).toMatchObject([
+      { id: "earlier", transactionHash: "earlier-tx", burnedCurveWei: "3000000000000000000" },
+    ]);
+    expect(second.next).toBeNull();
+    const empty = await loadProtocolBuybacks(db, { ...deployment, chainId: 99 }, null);
+    expect(empty).toEqual({ items: [], next: null });
   });
   test("counts both quote markets and keeps their curve, pool and creator amounts separate", async () => {
     const mixed = await loadProtocolAnalytics(db, { chainId: 1, deployments: [weth, usdc] });

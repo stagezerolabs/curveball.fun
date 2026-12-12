@@ -90,3 +90,26 @@ export async function loadProtocolAnalytics(db, { chainId, deployments }) {
   );
   return result.rows[0].analytics;
 }
+
+export async function loadProtocolBuybacks(db, { chainId, launchpadAddress }, cursor) {
+  const pageSize = 3;
+  const { rows } = await db.query(
+    `SELECT b.logical_id,b.quote_spent,b.tokens_bought,b.transaction_hash,b.block_number
+     FROM buyback_executions b JOIN markets m USING (chain_id,token_address)
+     WHERE b.chain_id=$1 AND m.launchpad_address=$2 AND NOT b.orphaned AND NOT m.orphaned
+       AND ($3::numeric IS NULL OR (b.block_number,b.logical_id)<($3::numeric,$4::text))
+     ORDER BY b.block_number DESC,b.logical_id DESC LIMIT $5`,
+    [chainId, launchpadAddress.toLowerCase(), cursor?.block ?? null, cursor?.id ?? null, pageSize + 1],
+  );
+  const page = rows.slice(0, pageSize);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => ({
+      id: row.logical_id,
+      transactionHash: row.transaction_hash,
+      spentWethWei: row.quote_spent,
+      burnedCurveWei: row.tokens_bought,
+    })),
+    next: rows.length > pageSize ? { block: last.block_number, id: last.logical_id } : null,
+  };
+}

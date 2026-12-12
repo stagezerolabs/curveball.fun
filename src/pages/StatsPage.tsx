@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { InlineArrow } from "../components/ArrowIcon";
+import { ArrowIcon, InlineArrow } from "../components/ArrowIcon";
 import { AppLink } from "../components/Navigation";
+import { ProtocolBuybacks } from "../components/ProtocolBuybacks";
 import { ProtocolTrendChart } from "../components/ProtocolTrendChart";
 import { formatCompactUsd, formatUsd, useEthUsdRate } from "../components/UsdAmount";
 import { publicContentUrl } from "../lib/tokenMetadata";
@@ -42,6 +43,23 @@ function Amount({ value }: { value?: number }) {
   if (value === undefined) return <>—</>;
   const full = formatUsd(value);
   return <span title={full} aria-label={full}>{formatCompactUsd(value)}</span>;
+}
+function VolumeComparison({ change }: { change: number }) {
+  const direction = change < 0 ? "down" : change > 0 ? "up" : "steady";
+  const magnitude = Math.abs(change);
+  const percent = magnitude < 0.1 ? "<0.1" : magnitude.toFixed(1);
+  return (
+    <dd className="stats-kpi-detail">
+      <span className="stats-kpi-badge" data-direction={direction}>
+        {direction !== "steady" && (
+          <ArrowIcon direction={direction === "down" ? "down-right" : "up-right"} />
+        )}
+        {direction === "steady"
+          ? "No change"
+          : `${percent}% ${direction === "down" ? "lower" : "higher"}`}
+      </span>
+    </dd>
+  );
 }
 function TokenName({
   token,
@@ -170,16 +188,18 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
             <dd>
               <Amount value={recentVolume} />
             </dd>
-            {delta !== null && (
-              <small className={delta < 0 ? "stats-negative" : ""}>
-                {`${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous 24h`}
-              </small>
-            )}
+            {delta !== null && <VolumeComparison change={delta} />}
           </div>
           <div>
             <dt>Tokens launched</dt>
             <dd>{count(totals?.tokens)}</dd>
-            {totals && <small>+{totals.launches24h} in the last 24h</small>}
+            {totals && (
+              <dd className="stats-kpi-detail">
+                <span className="stats-kpi-badge" data-direction={totals.launches24h ? "up" : "steady"}>
+                  {totals.launches24h ? "+" : ""}{count(totals.launches24h)} in 24h
+                </span>
+              </dd>
+            )}
           </div>
           <div>
             <dt>Creator earnings</dt>
@@ -342,6 +362,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           </details>
         )}
       </section>
+      <ProtocolBuybacks />
       <div className="stats-rankings">
         {[
           {

@@ -31,11 +31,31 @@
 .stats-kpi-featured dd {
   color: var(--lime);
 }
-.stats-kpis small {
-  font-size: 11px;
+.stats-kpis dd.stats-kpi-detail {
+  margin: 0;
+  font: 400 11px/1.4 "DM Sans", sans-serif;
+  letter-spacing: normal;
+}
+.stats-kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
   color: var(--muted);
-  line-height: 1.5;
-  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stats-kpi-badge[data-direction="down"] {
+  color: var(--market-down);
+}
+.stats-kpi-badge[data-direction="up"] {
+  color: var(--market-up);
+}
+.stats-kpi-badge svg {
+  width: 14px;
+  height: 14px;
 }
 .stats-section-heading {
   display: flex;
@@ -54,6 +74,41 @@
 }
 .stats-trends {
   margin-top: 48px;
+}
+.stats-buybacks {
+  margin-top: 48px;
+}
+.stats-buybacks .stats-table-scroll {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.stats-buybacks tr:last-child td {
+  border-bottom: 0;
+}
+.stats-buyback-pages {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.stats-buyback-pages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--ink);
+  cursor: pointer;
+}
+.stats-buyback-pages button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
 }
 .stats-segments {
   display: flex;
@@ -301,10 +356,6 @@
 .stats-dashboard th:not(:first-child) {
   text-align: right;
 }
-.stats-negative,
-.stats-kpis small.stats-negative {
-  color: #da8c70;
-}
 .stats-empty {
   padding: 28px 0;
   color: var(--muted);
@@ -352,6 +403,13 @@
   }
 }
 @media (max-width: 720px) {
+  .stats-buybacks th,
+  .stats-buybacks td {
+    padding-inline: 10px;
+  }
+  .stats-buybacks th {
+    white-space: normal;
+  }
   .stats-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

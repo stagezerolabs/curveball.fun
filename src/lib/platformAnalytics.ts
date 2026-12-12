@@ -1,4 +1,4 @@
-import { formatEther, formatUnits, isAddress } from "viem";
+import { formatEther, formatUnits, isAddress, isHash } from "viem";
 import { socialApiBaseUrl } from "../social/config";
 
 export type AnalyticsToken = {
@@ -24,6 +24,12 @@ export type AnalyticsDay = {
   volumeUsdcMicros: string;
   trades: number;
   launches: number;
+};
+export type AnalyticsBuyback = {
+  id: string;
+  transactionHash: string;
+  spentWethWei: string;
+  burnedCurveWei: string;
 };
 export type PlatformAnalytics = {
   asOf: string;
@@ -84,6 +90,17 @@ function date(value: unknown): string {
 function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) throw new Error("Invalid analytics list.");
   return value;
+}
+function parseBuyback(item: unknown): AnalyticsBuyback {
+  const execution = record(item);
+  const transactionHash = string(execution.transactionHash);
+  if (!isHash(transactionHash)) throw new Error("Invalid buyback transaction.");
+  return {
+    id: string(execution.id),
+    transactionHash,
+    spentWethWei: atomicAmount(execution.spentWethWei),
+    burnedCurveWei: atomicAmount(execution.burnedCurveWei),
+  };
 }
 export function parsePlatformAnalytics(value: unknown): PlatformAnalytics {
   const data = record(value);
@@ -169,6 +186,18 @@ export async function fetchPlatformAnalytics(signal?: AbortSignal) {
   });
   if (!response.ok) throw new Error("Could not load platform analytics.");
   return parsePlatformAnalytics(await response.json());
+}
+export async function fetchProtocolBuybacks(cursor: string | null, signal?: AbortSignal) {
+  if (!socialApiBaseUrl) throw new Error("The indexer is not configured.");
+  const params = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  const url = `${socialApiBaseUrl}/v1/protocol/buybacks${params}`;
+  const response = await fetch(url, { signal, credentials: "include" });
+  if (!response.ok) throw new Error("Could not load buybacks.");
+  const data = record(await response.json());
+  return {
+    items: array(data.items).map(parseBuyback),
+    nextCursor: data.nextCursor === null ? null : string(data.nextCursor),
+  };
 }
 export function eth(wei: string) {
   return Number(formatEther(BigInt(wei)));
