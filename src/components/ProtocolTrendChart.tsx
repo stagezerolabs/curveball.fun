@@ -18,11 +18,9 @@ type TrendPoint = ReturnType<typeof analyticsTimeline>[number];
 export function ProtocolTrendChart({
   points,
   mode,
-  rate,
 }: {
   points: TrendPoint[];
   mode: "cumulative" | "daily" | "launches";
-  rate: number | null;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<echarts.EChartsType>();
@@ -47,10 +45,6 @@ export function ProtocolTrendChart({
       const muted = css.getPropertyValue("--muted").trim();
       const grid = css.getPropertyValue("--line").trim();
       const launchMode = mode === "launches";
-      const money = (n: number) =>
-        rate === null
-          ? `${new Intl.NumberFormat("en", { maximumSignificantDigits: 4 }).format(n)} ETH`
-          : formatCompactUsd(n * rate);
       chart.setOption(
         {
           animation: false,
@@ -67,7 +61,7 @@ export function ProtocolTrendChart({
             confine: true,
             valueFormatter: launchMode
               ? (v: unknown) => String(v)
-              : (v: unknown) => (typeof v === "number" ? money(v) : "—"),
+              : (v: unknown) => (typeof v === "number" ? formatCompactUsd(v) : "—"),
           },
           xAxis: {
             type: "category",
@@ -94,7 +88,7 @@ export function ProtocolTrendChart({
               splitLine: { lineStyle: { color: grid } },
               axisLabel: {
                 color: muted,
-                formatter: launchMode ? "{value}" : money,
+                formatter: launchMode ? "{value}" : formatCompactUsd,
               },
             },
             ...(launchMode
@@ -160,7 +154,7 @@ export function ProtocolTrendChart({
       attributeFilter: ["data-theme", "class", "style"],
     });
     return () => observer.disconnect();
-  }, [points, mode, rate]);
+  }, [points, mode]);
   return (
     <div
       ref={container}

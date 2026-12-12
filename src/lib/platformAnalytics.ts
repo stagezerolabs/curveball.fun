@@ -1,4 +1,4 @@
-import { formatEther, isAddress } from "viem";
+import { formatEther, formatUnits, isAddress } from "viem";
 import { socialApiBaseUrl } from "../social/config";
 
 export type AnalyticsToken = {
@@ -10,20 +10,25 @@ export type AnalyticsToken = {
   state: string;
   graduated: boolean;
   imageUrl: string | null;
+  quoteSymbol: "WETH" | "USDC.e";
   volumeWei: string;
   volume24hWei: string;
+  volumeUsdcMicros: string;
+  volume24hUsdcMicros: string;
   trades: number;
   change24hBps: number | null;
 };
 export type AnalyticsDay = {
   day: string;
   volumeWei: string;
+  volumeUsdcMicros: string;
   trades: number;
   launches: number;
 };
 export type PlatformAnalytics = {
   asOf: string;
   indexedAt: string | null;
+  includesUsdc: boolean;
   totals: {
     tokens: number;
     graduated: number;
@@ -34,6 +39,12 @@ export type PlatformAnalytics = {
     volume24hWei: string;
     previousVolume24hWei: string;
     creatorFeesWei: string;
+    volumeUsdcMicros: string;
+    curveVolumeUsdcMicros: string;
+    poolVolumeUsdcMicros: string;
+    volume24hUsdcMicros: string;
+    previousVolume24hUsdcMicros: string;
+    creatorFeesUsdcMicros: string;
     trades: number;
     trades24h: number;
     buys24h: number;
@@ -59,7 +70,7 @@ function count(value: unknown): number {
     throw new Error("Invalid analytics count.");
   return value;
 }
-function wei(value: unknown): string {
+function atomicAmount(value: unknown): string {
   const text = string(value);
   if (!/^\d+$/.test(text)) throw new Error("Invalid analytics amount.");
   return text;
@@ -80,16 +91,23 @@ export function parsePlatformAnalytics(value: unknown): PlatformAnalytics {
   return {
     asOf: date(data.asOf),
     indexedAt: data.indexedAt === null ? null : date(data.indexedAt),
+    includesUsdc: data.includesUsdc === true,
     totals: {
       tokens: count(t.tokens),
       graduated: count(t.graduated),
       creators: count(t.creators),
-      volumeWei: wei(t.volumeWei),
-      curveVolumeWei: wei(t.curveVolumeWei),
-      poolVolumeWei: wei(t.poolVolumeWei),
-      volume24hWei: wei(t.volume24hWei),
-      previousVolume24hWei: wei(t.previousVolume24hWei),
-      creatorFeesWei: wei(t.creatorFeesWei),
+      volumeWei: atomicAmount(t.volumeWei),
+      curveVolumeWei: atomicAmount(t.curveVolumeWei),
+      poolVolumeWei: atomicAmount(t.poolVolumeWei),
+      volume24hWei: atomicAmount(t.volume24hWei),
+      previousVolume24hWei: atomicAmount(t.previousVolume24hWei),
+      creatorFeesWei: atomicAmount(t.creatorFeesWei),
+      volumeUsdcMicros: atomicAmount(t.volumeUsdcMicros ?? "0"),
+      curveVolumeUsdcMicros: atomicAmount(t.curveVolumeUsdcMicros ?? "0"),
+      poolVolumeUsdcMicros: atomicAmount(t.poolVolumeUsdcMicros ?? "0"),
+      volume24hUsdcMicros: atomicAmount(t.volume24hUsdcMicros ?? "0"),
+      previousVolume24hUsdcMicros: atomicAmount(t.previousVolume24hUsdcMicros ?? "0"),
+      creatorFeesUsdcMicros: atomicAmount(t.creatorFeesUsdcMicros ?? "0"),
       trades: count(t.trades),
       trades24h: count(t.trades24h),
       buys24h: count(t.buys24h),
@@ -101,7 +119,8 @@ export function parsePlatformAnalytics(value: unknown): PlatformAnalytics {
       const d = record(item);
       return {
         day: date(d.day),
-        volumeWei: wei(d.volumeWei),
+        volumeWei: atomicAmount(d.volumeWei),
+        volumeUsdcMicros: atomicAmount(d.volumeUsdcMicros ?? "0"),
         trades: count(d.trades),
         launches: count(d.launches),
       };
@@ -109,8 +128,10 @@ export function parsePlatformAnalytics(value: unknown): PlatformAnalytics {
     tokens: array(data.tokens).map((item) => {
       const t = record(item);
       const address = string(t.address);
+      const quoteSymbol = t.quoteSymbol ?? "WETH";
       if (
         !isAddress(address) ||
+        (quoteSymbol !== "WETH" && quoteSymbol !== "USDC.e") ||
         typeof t.graduated !== "boolean" ||
         !(
           t.change24hBps === null ||
@@ -129,8 +150,11 @@ export function parsePlatformAnalytics(value: unknown): PlatformAnalytics {
         state: string(t.state),
         graduated: t.graduated,
         imageUrl: t.imageUrl === null ? null : string(t.imageUrl),
-        volumeWei: wei(t.volumeWei),
-        volume24hWei: wei(t.volume24hWei),
+        quoteSymbol,
+        volumeWei: atomicAmount(t.volumeWei),
+        volume24hWei: atomicAmount(t.volume24hWei),
+        volumeUsdcMicros: atomicAmount(t.volumeUsdcMicros ?? "0"),
+        volume24hUsdcMicros: atomicAmount(t.volume24hUsdcMicros ?? "0"),
         trades: count(t.trades),
         change24hBps: t.change24hBps,
       };
@@ -149,12 +173,18 @@ export async function fetchPlatformAnalytics(signal?: AbortSignal) {
 export function eth(wei: string) {
   return Number(formatEther(BigInt(wei)));
 }
-export function volumeChange(current: string, previous: string): number | null {
-  const baseline = eth(previous);
-  return baseline ? (eth(current) / baseline - 1) * 100 : null;
+function usdc(micros: string) {
+  return Number(formatUnits(BigInt(micros), 6));
+}
+export function usdValue(wei: string, micros: string, ethUsd: number) {
+  return eth(wei) * ethUsd + usdc(micros);
+}
+export function volumeChange(current: number, previous: number): number | null {
+  return previous ? (current / previous - 1) * 100 : null;
 }
 export function analyticsTimeline(
   data: Pick<PlatformAnalytics, "daily" | "asOf">,
+  value: (wei: string, micros: string) => number = eth,
 ) {
   const byDate = new Map(data.daily.map((day) => [day.day, day]));
   const end = Date.parse(data.asOf.slice(0, 10));
@@ -168,7 +198,7 @@ export function analyticsTimeline(
   for (let time = start; time <= end; time += 86_400_000) {
     const day = new Date(time).toISOString().slice(0, 10);
     const row = byDate.get(day);
-    const volume = row ? eth(row.volumeWei) : 0;
+    const volume = row ? value(row.volumeWei, row.volumeUsdcMicros) : 0;
     cumulativeVolume += volume;
     cumulativeLaunches += row?.launches ?? 0;
     points.push({

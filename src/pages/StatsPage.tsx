@@ -3,12 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { InlineArrow } from "../components/ArrowIcon";
 import { AppLink } from "../components/Navigation";
 import { ProtocolTrendChart } from "../components/ProtocolTrendChart";
-import { UsdAmount, useEthUsdRate } from "../components/UsdAmount";
+import { formatCompactUsd, formatUsd, useEthUsdRate } from "../components/UsdAmount";
 import { publicContentUrl } from "../lib/tokenMetadata";
 import {
   analyticsTimeline,
-  eth,
   fetchPlatformAnalytics,
+  usdValue,
   volumeChange,
   type AnalyticsToken,
 } from "../lib/platformAnalytics";
@@ -38,14 +38,10 @@ const status = (token: AnalyticsToken) =>
       : token.state === "aborted"
         ? "Aborted"
         : "On curve";
-function Amount({ value }: { value?: string }) {
-  return <QuoteAmount value={value === undefined ? undefined : eth(value)} />;
-}
-function QuoteAmount({ value }: { value?: number }) {
-  const rate = useEthUsdRate();
-  if (value !== undefined && rate === null)
-    return <>{value.toLocaleString("en", { maximumFractionDigits: 6 })} ETH</>;
-  return value === undefined ? <>—</> : <UsdAmount weth={value} compact />;
+function Amount({ value }: { value?: number }) {
+  if (value === undefined) return <>—</>;
+  const full = formatUsd(value);
+  return <span title={full} aria-label={full}>{formatCompactUsd(value)}</span>;
 }
 function TokenName({
   token,
@@ -95,14 +91,28 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
   const { data } = query;
   const totals = data?.totals;
   const rate = useEthUsdRate();
+  const value = useMemo(
+    () => rate === null ? null : (wei: string, micros: string) => usdValue(wei, micros, rate),
+    [rate],
+  );
   const [range, setRange] = useState(30);
   const [mode, setMode] = useState<"cumulative" | "daily">("cumulative");
-  const points = useMemo(() => (data ? analyticsTimeline(data) : []), [data]);
+  const points = useMemo(
+    () => data ? analyticsTimeline(data, value ?? (() => 0)) : [],
+    [data, value],
+  );
   const visiblePoints = useMemo(
     () => (range ? points.slice(-range) : points),
     [points, range],
   );
   const tokens = data?.tokens ?? [];
+  const highestVolume = value
+    ? tokens
+        .map((token) => ({ token, volume: value(token.volumeWei, token.volumeUsdcMicros) }))
+        .sort((a, b) => b.volume - a.volume || a.token.address.localeCompare(b.token.address))
+        .slice(0, 3)
+        .map(({ token }) => token)
+    : [];
   const newest = [...tokens]
     .sort(
       (a, b) =>
@@ -110,8 +120,10 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         a.address.localeCompare(b.address),
     )
     .slice(0, 3);
-  const delta = totals
-    ? volumeChange(totals.volume24hWei, totals.previousVolume24hWei)
+  const lifetimeVolume = totals && value?.(totals.volumeWei, totals.volumeUsdcMicros);
+  const recentVolume = totals && value?.(totals.volume24hWei, totals.volume24hUsdcMicros);
+  const delta = totals && value && recentVolume !== undefined
+    ? volumeChange(recentVolume, value(totals.previousVolume24hWei, totals.previousVolume24hUsdcMicros))
     : null;
   const graduationRate = totals?.tokens
     ? (totals.graduated / totals.tokens) * 100
@@ -150,42 +162,32 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
           <div className="stats-kpi-featured">
             <dt>Cumulative volume</dt>
             <dd>
-              <Amount value={totals?.volumeWei} />
+              <Amount value={lifetimeVolume} />
             </dd>
-            <small>
-              {totals
-                ? `${eth(totals.volumeWei).toLocaleString("en", { maximumFractionDigits: 4 })} ETH · all time`
-                : "Curve + pool trading"}
-            </small>
           </div>
           <div>
             <dt>Volume · 24h</dt>
             <dd>
-              <Amount value={totals?.volume24hWei} />
+              <Amount value={recentVolume} />
             </dd>
-            <small
-              className={delta !== null && delta < 0 ? "stats-negative" : ""}
-            >
-              {delta === null
-                ? "No prior 24h volume to compare"
-                : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous 24h`}
-            </small>
+            {delta !== null && (
+              <small className={delta < 0 ? "stats-negative" : ""}>
+                {`${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous 24h`}
+              </small>
+            )}
           </div>
           <div>
             <dt>Tokens launched</dt>
             <dd>{count(totals?.tokens)}</dd>
-            <small>
-              {totals
-                ? `+${totals.launches24h} in the last 24h`
-                : "All platform launches"}
-            </small>
+            {totals && <small>+{totals.launches24h} in the last 24h</small>}
           </div>
           <div>
             <dt>Creator earnings</dt>
             <dd>
-              <Amount value={totals?.creatorFeesWei} />
+              <Amount
+                value={totals && value?.(totals.creatorFeesWei, totals.creatorFeesUsdcMicros)}
+              />
             </dd>
-            <small>All time · includes unclaimed fees</small>
           </div>
         </dl>
         <div className="stats-health-grid">
@@ -273,17 +275,13 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
                 ? "Lifetime volume, including activity before the selected window."
                 : "Gross trading volume per UTC day. Today is still in progress."}
             </p>
-            {data ? (
-              <ProtocolTrendChart
-                points={visiblePoints}
-                mode={mode}
-                rate={rate}
-              />
+            {data && value ? (
+              <ProtocolTrendChart points={visiblePoints} mode={mode} />
             ) : (
               <div className="stats-chart-placeholder" role="status">
                 {query.isPending
                   ? "Loading volume history…"
-                  : "Volume history unavailable."}
+                  : data ? "Waiting for the ETH price." : "Volume history unavailable."}
               </div>
             )}
           </section>
@@ -297,11 +295,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
               <span className="stats-legend-bar" /> New launches / day
             </p>
             {data ? (
-              <ProtocolTrendChart
-                points={visiblePoints}
-                mode="launches"
-                rate={rate}
-              />
+              <ProtocolTrendChart points={visiblePoints} mode="launches" />
             ) : (
               <div className="stats-chart-placeholder">
                 Launch history unavailable.
@@ -311,10 +305,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         </div>
         {data && (
           <details className="stats-chart-data">
-            <summary>
-              View chart data · UTC ·{" "}
-              {rate === null ? "ETH" : "USD at current ETH price"}
-            </summary>
+            <summary>View chart data · UTC · USD</summary>
             <div className="stats-table-scroll">
               <table>
                 <caption className="visually-hidden">
@@ -335,10 +326,10 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
                     <tr key={p.day}>
                       <td>{p.day}</td>
                       <td>
-                        <QuoteAmount value={p.volume} />
+                        <Amount value={value ? p.volume : undefined} />
                       </td>
                       <td>
-                        <QuoteAmount value={p.cumulativeVolume} />
+                        <Amount value={value ? p.cumulativeVolume : undefined} />
                       </td>
                       <td>{p.launches}</td>
                       <td>{p.cumulativeLaunches}</td>
@@ -355,7 +346,7 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         {[
           {
             title: "Highest volume",
-            list: tokens.slice(0, 3),
+            list: highestVolume,
             recent: false,
           },
           {
@@ -378,13 +369,13 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
                       {group.recent ? (
                         status(t)
                       ) : (
-                        <Amount value={t.volumeWei} />
+                        <Amount value={value?.(t.volumeWei, t.volumeUsdcMicros)} />
                       )}
                     </strong>
                     <small>
                       {group.recent
                         ? date(t.createdAt)
-                        : `${totals && BigInt(totals.volumeWei) > 0n ? Number((BigInt(t.volumeWei) * 1000n) / BigInt(totals.volumeWei)) / 10 : 0}%`}
+                        : `${lifetimeVolume && value ? ((value(t.volumeWei, t.volumeUsdcMicros) / lifetimeVolume) * 100).toFixed(1) : "0"}%`}
                     </small>
                   </div>
                 </li>
@@ -392,11 +383,13 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
             </ol>
             {!group.list.length && (
               <p className="stats-empty">
-                {data
-                  ? "No tokens launched yet."
-                  : query.isPending
-                    ? "Loading launches…"
-                    : "Launch data unavailable."}
+                {data?.tokens.length && !group.recent && !value
+                  ? "Waiting for the ETH price."
+                  : data
+                    ? "No tokens launched yet."
+                    : query.isPending
+                      ? "Loading launches…"
+                      : "Launch data unavailable."}
               </p>
             )}
           </section>
@@ -406,18 +399,13 @@ export function StatsPage({ navigate }: { navigate: Navigate }) {
         <div>
           <p>
             Volume is the total value of buys and sells across tokens launched
-            on Curveball. Dollar values use the current ETH price, including for
-            past trades.
+            on Curveball. Dollar values use the current ETH price for WETH,
+            including for past trades{data?.includesUsdc ? ", and value USDC.e at $1" : ""}.
           </p>
           <p>
-            24h means the last 24 hours. Daily charts use UTC, and today’s
-            totals are still updating.
+            Creator earnings include unclaimed fees. Daily charts use UTC, and
+            today’s totals are still updating.
           </p>
-          {rate === null && (
-            <p>
-              Dollar prices are unavailable right now. Amounts are shown in ETH.
-            </p>
-          )}
         </div>
         {launchpadAddress && (
           <a
