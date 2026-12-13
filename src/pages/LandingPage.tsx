@@ -191,8 +191,9 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
             <span className="landing-step-number">03</span>
             <h3>Graduate</h3>
             <p>
-              When the curve sells out, its WETH and remaining tokens seed an
-              Icarus pool at the curve's closing price, with the LP locked.
+              When the curve sells out, liquidity is seeded on Icarus using the
+              raised quote assets and remaining tokens, at the curve's closing
+              price. The LP is locked.
             </p>
           </article>
         </div>
@@ -210,10 +211,10 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
           <details>
             <summary>How does the market work?</summary>
             <p>
-              Each token starts on its own curve. Buyers trade WETH for tokens,
-              sellers trade tokens for WETH, and the market cap moves with each
-              trade. Market progress shows how much of the curve supply has
-              sold.
+              Each token starts on its own curve with a quote asset, either
+              WETH or USDC.e. Buys and sells settle in that asset, and the
+              market cap moves with each trade. Market progress shows how much
+              of the curve supply has sold.
             </p>
           </details>
           <details>
@@ -237,20 +238,21 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
             <summary>What happens after the curve sells out?</summary>
             <p>
               Curve trading pauses until anyone (usually the keeper) graduates
-              the market: its WETH and remaining tokens seed an Icarus pool at
-              the curve's closing price, the LP is locked forever, and unused
-              tokens are burned. Trading then continues in the pool. If
-              graduation stays stuck for 7 days, it aborts and curve trading
-              resumes.
+              the market. The raised quote assets and remaining tokens seed
+              an Icarus pool at the curve's closing price. The LP is locked
+              forever, and unused tokens are burned. Trading then continues
+              in the pool. If graduation stays stuck for 7 days, it aborts
+              and curve trading resumes.
             </p>
           </details>
           <details>
-            <summary>Do I need WETH to buy or launch?</summary>
+            <summary>What do I need to buy or launch?</summary>
             <p>
-              Curve markets settle in WETH. The app can wrap ETH for a buy,
-              launch fee, or optional first buy, then request WETH approval if
-              needed. These can be separate wallet confirmations. Keep ETH for
-              network gas.
+              Check the market's quote asset or choose one when you launch.
+              For WETH markets, the app can wrap ETH as needed. USDC.e markets
+              use USDC.e for buys, the launch fee, and any initial buy. Your
+              wallet may ask you to approve the quote asset before confirming
+              the buy or launch. Keep ETH for network gas.
             </p>
           </details>
         </div>
