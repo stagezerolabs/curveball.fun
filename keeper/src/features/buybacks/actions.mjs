@@ -1,4 +1,4 @@
-import { decodeEventLog, zeroAddress } from "viem";
+import { formatEther, parseEventLogs, zeroAddress } from "viem";
 import { buybackAbi } from "../../../abi.mjs";
 import { captureKeeperException } from "../../runtime/instrument.mjs";
 import { FAILURE_RETRY_MS } from "../../runtime/retry.mjs";
@@ -11,6 +11,7 @@ const SKIP_REASONS = [
 ];
 const CURVE_BUYBACK_KEY = "curve-buyback";
 const SKIPPED_BUYBACK_RETRY_MS = 3_600_000;
+const MILLION_CURVE = 1_000_000n * 10n ** 18n;
 
 export function createBuybackActions({
   publicClient,
@@ -24,26 +25,73 @@ export function createBuybackActions({
   minConversionQuote = minConversionWeth,
   conversionCooldownMs,
   quoteKind = "weth",
+  maxBuybackWethPerMillionCurve,
+  buybackHistory,
 }) {
   const quoteConversionKey = `quote-conversion:${constants.buybackTreasury.toLowerCase()}`;
-  function skipReason(receipt) {
-    for (const log of receipt.logs) {
-      if (log.address.toLowerCase() !== constants.buybackTreasury.toLowerCase())
-        continue;
+  function treasuryEvents(logs) {
+    return parseEventLogs({
+      abi: buybackAbi,
+      logs: logs.filter(({ address }) =>
+        address.toLowerCase() === constants.buybackTreasury.toLowerCase()),
+    });
+  }
+
+  function skipReason(events) {
+    const skipped = events.find(({ eventName }) => eventName === "SwapSkipped");
+    if (!skipped) return null;
+    return SKIP_REASONS[skipped.args.reason] ?? `reason ${skipped.args.reason}`;
+  }
+
+  async function checkBuybackPrice(target) {
+    const [block] = await publicClient.simulateBlocks({
+      blocks: [{ calls: [{
+        from: walletClient.account.address,
+        to: constants.buybackTreasury,
+        abi: buybackAbi,
+        functionName: "buyback",
+      }] }],
+    });
+    const [call] = block.calls;
+    if (call.status !== "success") throw call.error ?? new Error("Buyback simulation failed.");
+    const events = treasuryEvents(call.logs ?? []);
+    const skipped = skipReason(events);
+    if (skipped) return `Buyback skipped (${skipped} in simulation)`;
+    const burn = events.find(({ eventName }) => eventName === "BuybackBurned")?.args;
+    if (
+      !burn || burn.token.toLowerCase() !== target.toLowerCase() ||
+      burn.tokensBurned <= 0n || burn.quoteSpent <= 0n || burn.tokensBurned !== call.result
+    ) {
+      throw new Error("Buyback simulation did not confirm WETH spent and CURVE burned.");
+    }
+    const scaledSpend = burn.quoteSpent * MILLION_CURVE;
+    const exceeds = (ceiling) => scaledSpend > ceiling * burn.tokensBurned;
+    let ceiling = maxBuybackWethPerMillionCurve;
+    if (buybackHistory) {
+      let history;
+      let unavailable;
       try {
-        const event = decodeEventLog({
-          abi: buybackAbi,
-          data: log.data,
-          topics: log.topics,
-          strict: true,
-        });
-        if (event.eventName === "SwapSkipped")
-          return (
-            SKIP_REASONS[event.args.reason] ?? `reason ${event.args.reason}`
-          );
-      } catch {
-        /* Another treasury event. */
+        history = await buybackHistory.read(target);
+        if (history.discountedMedian === undefined) {
+          unavailable = `${history.samples}/${buybackHistory.days} completed trading days`;
+        }
+      } catch (error) {
+        unavailable = error instanceof Error ? error.message : String(error);
       }
+      if (unavailable) {
+        if (buybackHistory.mode === "enforce") return `Buyback deferred (price history unavailable: ${unavailable})`;
+        logger.info(`Buyback shadow for ${target}: ${unavailable}; fixed ceiling ${formatEther(ceiling)} WETH per 1M CURVE.`);
+      } else {
+        const dynamicCeiling = history.discountedMedian < ceiling ? history.discountedMedian : ceiling;
+        const price = formatEther(scaledSpend / burn.tokensBurned);
+        logger.info(
+          `Buyback ${buybackHistory.mode} for ${target}: ${price} WETH per 1M CURVE; fixed ${formatEther(ceiling)} (${exceeds(ceiling) ? "defer" : "allow"}); dynamic ${formatEther(dynamicCeiling)} (${exceeds(dynamicCeiling) ? "defer" : "allow"}).`,
+        );
+        if (buybackHistory.mode === "enforce") ceiling = dynamicCeiling;
+      }
+    }
+    if (exceeds(ceiling)) {
+      return `Buyback deferred (simulated price exceeds ${formatEther(ceiling)} WETH per 1M CURVE)`;
     }
     return null;
   }
@@ -61,7 +109,7 @@ export function createBuybackActions({
       retry.coolDown(key, conversionCooldownMs);
       return;
     }
-    const skipped = skipReason(receipt);
+    const skipped = skipReason(treasuryEvents(receipt.logs));
     // A skipped conversion spends nothing, so retry after one hour.
     if (skipped)
       retry.backOff(
@@ -92,7 +140,7 @@ export function createBuybackActions({
           if (conversion?.belowMinimum) {
             retry.coolDown(quoteConversionKey, conversionCooldownMs);
           } else if (conversion) {
-            const skipped = skipReason(conversion);
+            const skipped = skipReason(treasuryEvents(conversion.logs));
             if (skipped)
               retry.backOff(
                 quoteConversionKey,
@@ -130,14 +178,27 @@ export function createBuybackActions({
         (ownerCanTrigger ||
           BigInt(Math.floor(now() / 1_000)) >= last + constants.staleness);
       if (ready && retry.canAttempt(CURVE_BUYBACK_KEY)) {
+        if (maxBuybackWethPerMillionCurve !== undefined) {
+          const deferred = await checkBuybackPrice(target);
+          if (deferred) {
+            retry.backOff(CURVE_BUYBACK_KEY, target, deferred, SKIPPED_BUYBACK_RETRY_MS);
+            return;
+          }
+        }
         const receipt = await send(
           "buyback",
           constants.buybackTreasury,
           buybackAbi,
           null,
+          maxBuybackWethPerMillionCurve === undefined ? undefined : 1n,
         );
+        if (receipt?.belowMinimum) {
+          retry.coolDown(CURVE_BUYBACK_KEY, SKIPPED_BUYBACK_RETRY_MS);
+          return;
+        }
         if (receipt) {
-          const skipped = skipReason(receipt);
+          const events = treasuryEvents(receipt.logs);
+          const skipped = skipReason(events);
           if (skipped)
             retry.backOff(
               CURVE_BUYBACK_KEY,
@@ -145,7 +206,15 @@ export function createBuybackActions({
               `Buyback skipped (${skipped})`,
               SKIPPED_BUYBACK_RETRY_MS,
             );
-          else retry.clearBackOff(CURVE_BUYBACK_KEY);
+          else {
+            retry.clearBackOff(CURVE_BUYBACK_KEY);
+            const burn = events.find(({ eventName }) => eventName === "BuybackBurned")?.args;
+            if (burn) {
+              logger.info(
+                `Buyback confirmed: ${formatEther(burn.quoteSpent)} WETH spent, ${formatEther(burn.tokensBurned)} CURVE burned (${receipt.transactionHash}).`,
+              );
+            }
+          }
         }
       }
     } catch (error) {

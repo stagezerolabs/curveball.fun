@@ -27,5 +27,6 @@ export const buybackAbi = parseAbi([
   "function convert(address token) returns (uint256)",
   "function convertQuote() returns (uint256)",
   "function buyback() returns (uint256)",
+  "event BuybackBurned(address indexed token,uint256 quoteSpent,uint256 tokensBurned)",
   "event SwapSkipped(address indexed token,uint8 reason)",
 ]);

@@ -12,6 +12,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createBuybackActions } from "./src/features/buybacks/actions.mjs";
+import { createBuybackHistory, readBuybackHistorySettings } from "./src/features/buybacks/history.mjs";
 import { createGraduationActions } from "./src/features/graduation/actions.mjs";
 import { createMarketCatalog } from "./src/features/markets/catalog.mjs";
 import { readKeeperConstants } from "./src/features/markets/constants.mjs";
@@ -62,6 +63,8 @@ export function createGraduationKeeper({
   minConversionQuote = minConversionWeth,
   conversionCooldownMs = DEFAULT_CONVERSION_COOLDOWN_MS,
   quoteKind = "weth",
+  maxBuybackWethPerMillionCurve,
+  buybackHistory,
 }) {
   const catalog = createMarketCatalog({
     publicClient,
@@ -100,6 +103,8 @@ export function createGraduationKeeper({
           minConversionQuote,
           conversionCooldownMs,
           quoteKind,
+          maxBuybackWethPerMillionCurve,
+          buybackHistory,
         }),
       };
     }
@@ -198,6 +203,19 @@ export async function main() {
     process.env.KEEPER_MIN_CONVERSION_USDC || "1",
     6,
   );
+  const buybackPriceCeiling = process.env.KEEPER_MAX_BUYBACK_WETH_PER_MILLION_CURVE?.trim();
+  let maxBuybackWethPerMillionCurve;
+  if (buybackPriceCeiling) {
+    if (!/^\d+(?:\.\d{1,18})?$/.test(buybackPriceCeiling) || !/[1-9]/.test(buybackPriceCeiling)) {
+      throw new Error("KEEPER_MAX_BUYBACK_WETH_PER_MILLION_CURVE must be a positive decimal.");
+    }
+    maxBuybackWethPerMillionCurve = parseUnits(buybackPriceCeiling, 18);
+  }
+  const historySettings = readBuybackHistorySettings(process.env);
+  if (historySettings && maxBuybackWethPerMillionCurve === undefined) {
+    throw new Error("Buyback price history requires KEEPER_MAX_BUYBACK_WETH_PER_MILLION_CURVE.");
+  }
+  const buybackHistory = historySettings ? createBuybackHistory(historySettings) : undefined;
   if (
     !isAddress(launchpad) ||
     !/^0x[0-9a-fA-F]{64}$/.test(privateKey) ||
@@ -238,6 +256,8 @@ export async function main() {
     deploymentBlock,
     minConversionWeth,
     conversionCooldownMs,
+    maxBuybackWethPerMillionCurve,
+    buybackHistory,
   })];
   if (usdcLaunchpad) {
     if (getAddress(usdcLaunchpad) === getAddress(launchpad))
@@ -251,6 +271,8 @@ export async function main() {
       minConversionQuote: minConversionUsdc,
       conversionCooldownMs,
       quoteKind: "usdc",
+      maxBuybackWethPerMillionCurve,
+      buybackHistory,
     }));
   }
   let stopping = false;

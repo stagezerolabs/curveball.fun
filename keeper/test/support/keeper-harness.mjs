@@ -6,6 +6,7 @@ import {
   zeroAddress,
 } from "viem";
 import { createGraduationKeeper } from "../../main.mjs";
+import { buybackAbi } from "../../abi.mjs";
 
 export const token = "0x0000000000000000000000000000000000000001";
 const launchpad = "0x0000000000000000000000000000000000000004";
@@ -25,7 +26,7 @@ const escrowEvents = parseAbi([
 /** A launchpad and escrow on one market; `market` and `buyback` are mutable so writes can change them. */
 export function harness({
   market,
-  buyback = idleBuyback,
+  buyback = { ...idleBuyback },
   graduationReverts = false,
   graduationError,
   buybackSkips = false,
@@ -34,6 +35,9 @@ export function harness({
   conversionQuote = 2_500_000_000_000_000n,
   quoteKind = "weth",
   wethBudget = 0n,
+  maxBuybackWethPerMillionCurve,
+  buybackHistory,
+  simulateBuyback,
 }) {
   const writes = [];
   const marketStruct = () => ({
@@ -80,6 +84,21 @@ export function harness({
       return typeof value === "function" ? value() : value;
     },
     getTransactionCount: async () => 0,
+    async simulateBlocks() {
+      const burn = simulateBuyback();
+      return [{ calls: [{
+        status: "success",
+        result: burn?.tokensBurned ?? 0n,
+        logs: burn ? [{
+          address: buybackTreasury,
+          topics: encodeEventTopics({ abi: buybackAbi, eventName: "BuybackBurned", args: { token } }),
+          data: encodeAbiParameters(
+            [{ type: "uint256" }, { type: "uint256" }],
+            [burn.quoteSpent, burn.tokensBurned],
+          ),
+        }] : [],
+      }] }];
+    },
     simulateContract: async ({ functionName }) => {
       if (functionName === "graduate" && graduationError) throw graduationError;
       if (functionName === "graduate" && graduationReverts)
@@ -88,6 +107,9 @@ export function harness({
           functionName: "graduate",
           message: "graduate reverts",
         });
+      if (functionName === "buyback") {
+        return { request: { functionName }, result: simulateBuyback?.()?.tokensBurned ?? 1n };
+      }
       return { request: { functionName }, result: ["convert", "convertQuote"].includes(functionName) ? conversionQuote : undefined };
     },
     waitForTransactionReceipt: async () => ({
@@ -124,6 +146,7 @@ export function harness({
     },
   };
   const logs = [];
+  const historyLogs = [];
   let clock = Number(NOW) * 1_000;
   const keeper = createGraduationKeeper({
     publicClient,
@@ -131,10 +154,12 @@ export function harness({
     launchpad,
     deploymentBlock: 10n,
     quoteKind,
+    maxBuybackWethPerMillionCurve,
+    buybackHistory,
     minConversionQuote: quoteKind === "usdc" ? 1_000_000n : undefined,
     now: () => clock,
     logger: {
-      info() {},
+      info: (message) => historyLogs.push(message),
       warn: (message) => logs.push(message),
       error: (message) => logs.push(message),
     },
@@ -143,6 +168,7 @@ export function harness({
     keeper,
     writes,
     logs,
+    historyLogs,
     advance: (ms) => {
       clock += ms;
     },

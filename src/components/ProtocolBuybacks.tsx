@@ -26,6 +26,9 @@ export function ProtocolBuybacks() {
       <div className="stats-section-heading">
         <h2 id="stats-buybacks-heading">$CURVE buybacks</h2>
       </div>
+      <p className="stats-buyback-description">
+        A share of market fees funds $CURVE buybacks. Each burn permanently reduces total supply.
+      </p>
       {buybacks?.length ? (
         <div className="stats-table-scroll">
           <table>
@@ -33,6 +36,7 @@ export function ProtocolBuybacks() {
             <thead>
               <tr>
                 <th scope="col">Transaction</th>
+                <th scope="col">WETH spent</th>
                 <th scope="col">WETH per 1M $CURVE</th>
                 <th scope="col">$CURVE burned</th>
               </tr>
@@ -40,7 +44,8 @@ export function ProtocolBuybacks() {
             <tbody>
               {buybacks.map((execution) => {
                 const burned = eth(execution.burnedCurveWei);
-                const rate = burned > 0 ? eth(execution.spentWethWei) / burned * 1_000_000 : null;
+                const spent = eth(execution.spentWethWei);
+                const rate = burned > 0 ? spent / burned * 1_000_000 : null;
                 return (
                   <tr key={execution.id}>
                     <td>
@@ -53,6 +58,9 @@ export function ProtocolBuybacks() {
                       >
                         {formatAddress(execution.transactionHash)} <InlineArrow />
                       </a>
+                    </td>
+                    <td title={formatEther(BigInt(execution.spentWethWei))}>
+                      {formatSignificantAmount(spent)}
                     </td>
                     <td>{formatSignificantAmount(rate)}</td>
                     <td>

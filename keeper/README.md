@@ -33,6 +33,23 @@ Before converting a market's fee tokens, the keeper simulates the transaction an
 
 The keeper also runs each treasury's CURVE buyback when its WETH budget is funded and the target is set. For USDC.e markets it first calls `convertQuote()` to exchange the USDC.e budget for WETH, subject to the same WETH output minimum and cooldown. The treasury owner can trigger a burn immediately; a non-owner keeper waits until one day after the last successful buyback. The worker checks the configured launchpad's quote asset at startup.
 
+Set `KEEPER_MAX_BUYBACK_WETH_PER_MILLION_CURVE` to a positive decimal to limit what the keeper will pay per million CURVE, measured in WETH across either treasury. The keeper uses `eth_simulateV1` on its configured RPC to obtain the treasury's simulated `BuybackBurned` event. A simulated skip or a price above the ceiling defers the transaction. A missing quote or an RPC failure prevents submission and uses the failure retry schedule. Confirmed burns log WETH spent and CURVE burned from the receipt. An empty setting runs with the treasury's existing onchain checks. The ceiling applies at preflight and the final price can change before inclusion. Anyone calling the treasury directly uses the contract's onchain checks.
+
+For RISE mainnet, start with this keeper configuration in `deploy/keeper.env`. The API origin can be the Compose service `http://api:8787` when the keeper and API share a network.
+
+```dotenv
+KEEPER_MAX_BUYBACK_WETH_PER_MILLION_CURVE=0.042
+KEEPER_BUYBACK_HISTORY_MODE=shadow
+KEEPER_BUYBACK_HISTORY_API_URL=http://api:8787
+KEEPER_BUYBACK_HISTORY_DAYS=14
+KEEPER_BUYBACK_HISTORY_DISCOUNT_BPS=500
+KEEPER_BUYBACK_HISTORY_START_UTC=2026-12-09
+```
+
+The dynamic ceiling is the lower of the fixed ceiling and the median daily close after the configured discount. Each UTC day in the lookback needs a completed candle with trades. The start date is the first full UTC day after CURVE graduated. Increase the lookback as more daily history becomes available. The keeper checks the window on buyback preflights and caches the candle result for up to ten minutes.
+
+In `shadow` mode, the fixed ceiling governs submissions and the keeper logs the dynamic decision for comparison. Switch to `enforce` to apply the lower ceiling. In that mode, gaps in the current window or an unavailable price history API defer buybacks. Use `off` to run with the fixed ceiling alone.
+
 ## Run on a VPS
 
 Install a Sentry-supported Node.js release (20.19+, 22.12+, or 23.2+), then from this directory:

@@ -78,6 +78,13 @@
 .stats-buybacks {
   margin-top: 48px;
 }
+.stats-buybacks .stats-section-heading {
+  margin-bottom: 8px;
+}
+.stats-buyback-description {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
 .stats-buybacks .stats-table-scroll {
   border: 1px solid var(--line);
   border-radius: 8px;
