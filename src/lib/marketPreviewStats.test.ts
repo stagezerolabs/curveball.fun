@@ -31,6 +31,7 @@ test("summarizes decision metrics from real trade samples", () => {
       timestamp: now - 20_000,
       price: 1.5,
       volume: 2,
+      isBuy: false,
     },
     {
       token,
@@ -40,6 +41,7 @@ test("summarizes decision metrics from real trade samples", () => {
       timestamp: now - 1_000,
       price: 1.8,
       volume: 3,
+      isBuy: true,
     },
   ];
 
@@ -53,6 +55,10 @@ test("summarizes decision metrics from real trade samples", () => {
   expect(stats.transactions).toBe(2);
   expect(stats.traders).toBe(2);
   expect(stats.volume24h).toBe(5);
+  expect(stats.buyVolume24h).toBe(3);
+  expect(stats.sellVolume24h).toBe(2);
+  expect(stats.activeWallets24h).toBe(2);
+  expect(stats.lastTradeAt).toBe(new Date((now - 1_000) * 1_000).toISOString());
   expect(stats.change1h).toBeCloseTo(33.333, 2);
   expect(stats.change6h).toBe(100);
   expect(stats.change24h).toBe(100);
@@ -70,6 +76,10 @@ test("returns explicit empty-market values without inventing performance", () =>
     transactions: 0,
     traders: 0,
     volume24h: 0,
+    buyVolume24h: 0,
+    sellVolume24h: 0,
+    activeWallets24h: 0,
+    lastTradeAt: null,
     change1h: null,
     change6h: null,
     change24h: null,

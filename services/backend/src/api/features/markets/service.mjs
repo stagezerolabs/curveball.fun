@@ -8,6 +8,9 @@ import {
 } from "../../transport/params.mjs";
 import { pulseGraph } from "../pulse/pulse.mjs";
 
+const zeroAddress = "0x0000000000000000000000000000000000000000";
+const burnAddress = "0x000000000000000000000000000000000000dead";
+
 function shapeMarket(row) {
   const deployment = config.deployments.find(
     (entry) => entry.address.toLowerCase() === row.launchpad_address?.toLowerCase(),
@@ -72,6 +75,9 @@ function shapeMarket(row) {
       athPriceX18:
         row.ath_price_x18 === null ? null : String(row.ath_price_x18),
       recentGrossQuoteVolume: String(row.recent_gross_quote_volume || 0),
+      buyQuoteVolume24h: String(row.buy_quote_volume_24h || 0),
+      sellQuoteVolume24h: String(row.sell_quote_volume_24h || 0),
+      activeWallets24h: Number(row.active_wallets_24h || 0),
       change1hBps:
         row.change_1h_bps === null ? null : Number(row.change_1h_bps),
       change6hBps:
@@ -83,7 +89,27 @@ function shapeMarket(row) {
   };
 }
 
-const recentVolumeExpression = "COALESCE(ms.gross_quote_volume_24h,0)";
+const recentVolumeExpression = "(recent.buy_quote_volume_24h + recent.sell_quote_volume_24h)";
+
+const recentActivityJoin = `LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(quote_amount) FILTER (WHERE is_buy),0) AS buy_quote_volume_24h,
+    COALESCE(SUM(quote_amount) FILTER (WHERE NOT is_buy),0) AS sell_quote_volume_24h,
+    COUNT(DISTINCT wallet) FILTER (WHERE
+      wallet NOT IN ('${zeroAddress}','${burnAddress}',m.launchpad_address)
+      AND wallet IS DISTINCT FROM m.pool_address
+      AND NOT EXISTS (SELECT 1 FROM protocol_accounts pa
+        WHERE pa.chain_id=m.chain_id AND pa.address=wallet AND pa.is_user_attributable=false)
+    ) AS active_wallets_24h
+  FROM (
+    SELECT trader_address AS wallet,is_buy,gross_curve_quote AS quote_amount
+    FROM trades WHERE chain_id=m.chain_id AND token_address=m.token_address
+      AND orphaned=false AND block_timestamp>now()-interval '24 hours'
+    UNION ALL
+    SELECT recipient_address,is_buy,quote_amount
+    FROM venue_swaps WHERE chain_id=m.chain_id AND token_address=m.token_address
+      AND orphaned=false AND block_timestamp>now()-interval '24 hours'
+  ) fills
+) recent ON true`;
 
 const marketSelect = `SELECT m.*,ms.trade_count,ms.unique_trader_count,ms.gross_quote_volume,
   ms.wallet_cash_turnover,ms.virtual_quote,ms.virtual_token,ms.sold,ms.latest_trade_at,
@@ -91,7 +117,8 @@ const marketSelect = `SELECT m.*,ms.trade_count,ms.unique_trader_count,ms.gross_
   a.metadata AS token_metadata, social.token_address IS NOT NULL AS socials_edited,
   social.website AS social_website, social.x_url AS social_x_url,
   social.telegram_url AS social_telegram_url, social.discord_url AS social_discord_url,
-  ${recentVolumeExpression} AS recent_gross_quote_volume`;
+  ${recentVolumeExpression} AS recent_gross_quote_volume,
+  recent.buy_quote_volume_24h,recent.sell_quote_volume_24h,recent.active_wallets_24h`;
 
 export async function markets(url) {
   const limit = boundedLimit(url, 24, 50);
@@ -128,6 +155,7 @@ export async function markets(url) {
   const result = await pool.query(
     `${marketSelect}
     FROM markets m LEFT JOIN market_stats ms ON ms.chain_id=m.chain_id AND ms.token_address=m.token_address
+    ${recentActivityJoin}
     LEFT JOIN assets a ON a.chain_id=m.chain_id AND a.address=m.token_address
     LEFT JOIN market_socials social ON social.chain_id=m.chain_id AND social.token_address=m.token_address
     WHERE m.chain_id=$1 AND m.orphaned=false AND m.launchpad_address=$6 ${statusClause}
@@ -160,6 +188,7 @@ export async function market(address) {
   const result = await pool.query(
     `${marketSelect}
     FROM markets m LEFT JOIN market_stats ms ON ms.chain_id=m.chain_id AND ms.token_address=m.token_address
+    ${recentActivityJoin}
     LEFT JOIN assets a ON a.chain_id=m.chain_id AND a.address=m.token_address
     LEFT JOIN market_socials social ON social.chain_id=m.chain_id AND social.token_address=m.token_address
     WHERE m.chain_id=$1 AND m.token_address=$2 AND m.orphaned=false`,

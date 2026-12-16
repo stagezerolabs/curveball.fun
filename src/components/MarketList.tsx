@@ -38,6 +38,7 @@ export function MarketList({
   poolLiquidityWeth = {},
   followSignal = {},
   view = "cards",
+  skeletonCount = 6,
 }: {
   tokens: Token[];
   loading: boolean;
@@ -49,16 +50,18 @@ export function MarketList({
   /** Wallets the viewer last acted on each market, keyed by lowercase token address. */
   followSignal?: Record<string, number>;
   view?: "cards" | "rows";
+  skeletonCount?: number;
 }) {
+  const layoutClass = view === "rows" ? " market-card-grid-rows" : "";
   return (
     <div className="market-list" aria-live="polite">
       {loading && (
         <div
-          className="market-list-skeleton"
+          className={`market-list-skeleton${layoutClass}`}
           aria-busy="true"
           aria-label="Loading markets"
         >
-          {Array.from({ length: 6 }, (_, index) => (
+          {Array.from({ length: skeletonCount }, (_, index) => (
             <div className="market-card-skeleton" key={index}>
               <span className="skeleton market-card-skeleton-image" />
               <span className="skeleton market-card-skeleton-line" />
@@ -75,13 +78,7 @@ export function MarketList({
         </div>
       )}
       {!loading && tokens.length > 0 && (
-        <ul
-          className={
-            view === "rows"
-              ? "market-card-grid market-card-grid-rows"
-              : "market-card-grid"
-          }
-        >
+        <ul className={`market-card-grid${layoutClass}`}>
           {tokens.map((token, index) => {
             const status = getMarketDisplayStatus(token);
             const stats = previewStats[token.address.toLowerCase()];

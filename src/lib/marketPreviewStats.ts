@@ -23,6 +23,10 @@ export type MarketPreviewStats = {
   transactions: number;
   traders: number;
   volume24h: number;
+  buyVolume24h?: number;
+  sellVolume24h?: number;
+  activeWallets24h?: number;
+  lastTradeAt?: string | null;
   change1h: number | null;
   change6h: number | null;
   change24h: number | null;
@@ -124,6 +128,13 @@ export function summarizeMarketPreviewStats(
           sample.trader ? [sample.trader.toLowerCase()] : [],
         ),
       );
+      const recentTrades = tokenSamples.filter((sample) => sample.timestamp >= now - 86_400);
+      const activeWallets = new Set(
+        recentTrades.flatMap((sample) =>
+          sample.trader ? [sample.trader.toLowerCase()] : [],
+        ),
+      );
+      const lastTrade = tokenSamples.at(-1);
 
       return [
         key,
@@ -131,11 +142,17 @@ export function summarizeMarketPreviewStats(
           athMarketCap,
           transactions: transactionIds.size,
           traders: traders.size,
-          volume24h: tokenSamples.reduce(
-            (total, sample) =>
-              sample.timestamp >= now - 86_400 ? total + sample.volume : total,
+          volume24h: recentTrades.reduce((total, sample) => total + sample.volume, 0),
+          buyVolume24h: recentTrades.reduce(
+            (total, sample) => sample.isBuy === true ? total + sample.volume : total,
             0,
           ),
+          sellVolume24h: recentTrades.reduce(
+            (total, sample) => sample.isBuy === false ? total + sample.volume : total,
+            0,
+          ),
+          activeWallets24h: activeWallets.size,
+          lastTradeAt: lastTrade ? new Date(lastTrade.timestamp * 1_000).toISOString() : null,
           change1h: percentChange(tokenSamples, currentPrice, 3_600, now),
           change6h: percentChange(tokenSamples, currentPrice, 21_600, now),
           change24h: percentChange(tokenSamples, currentPrice, 86_400, now),

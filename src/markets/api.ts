@@ -399,6 +399,10 @@ export async function fetchMarketPreviewStats(
         tradeCount: number;
         uniqueTraderCount: number;
         recentGrossQuoteVolume: string;
+        buyQuoteVolume24h?: string;
+        sellQuoteVolume24h?: string;
+        activeWallets24h?: number;
+        latestTradeAt?: string | null;
         athPriceX18: string | null;
         change1hBps: number | null;
         change6hBps: number | null;
@@ -424,23 +428,34 @@ export async function fetchMarketPreviewStats(
   );
   return Object.fromEntries(
     tokens.map((token) => {
-      const item = byAddress.get(token.address.toLowerCase());
+      const address = token.address.toLowerCase();
+      const item = byAddress.get(address);
       const supply = item?.policy.totalSupply
         ? Number(formatEther(BigInt(item.policy.totalSupply)))
         : tokenSupply(token);
       const athPrice = item?.metrics.athPriceX18
         ? Number(formatEther(BigInt(item.metrics.athPriceX18)))
         : null;
+      const quoteNumber = (amount: string) =>
+        Number(formatUnits(BigInt(amount), token.quoteDecimals ?? 18));
       return [
-        token.address.toLowerCase(),
+        address,
         {
           athMarketCap:
             supply && athPrice ? supply * athPrice : (token.marketCap ?? null),
           transactions: item?.metrics.tradeCount ?? 0,
           traders: item?.metrics.uniqueTraderCount ?? 0,
           volume24h: item
-            ? Number(formatUnits(BigInt(item.metrics.recentGrossQuoteVolume), token.quoteDecimals ?? 18))
+            ? quoteNumber(item.metrics.recentGrossQuoteVolume)
             : 0,
+          buyVolume24h: item?.metrics.buyQuoteVolume24h == null
+            ? undefined
+            : quoteNumber(item.metrics.buyQuoteVolume24h),
+          sellVolume24h: item?.metrics.sellQuoteVolume24h == null
+            ? undefined
+            : quoteNumber(item.metrics.sellQuoteVolume24h),
+          activeWallets24h: item?.metrics.activeWallets24h,
+          lastTradeAt: item?.metrics.latestTradeAt,
           change1h:
             item?.metrics.change1hBps == null
               ? null

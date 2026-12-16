@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePublicClient } from "wagmi";
 import { Featured } from "../components/Featured";
 import { MarketQuoteAssetSelect, type PaymentCurrency } from "../components/PaymentCurrencySelect";
@@ -14,6 +14,7 @@ import {
 import { useStore } from "../app/useStore.js";
 import type { CreatorTokenClient } from "../creatorTokens";
 import { activeChainId } from "../lib/web3";
+import { compareMarketAttention } from "../lib/marketAttention";
 import { useMarketPreviewStats } from "../lib/useMarketPreviewStats";
 import { useGraduatedPoolLiquidity } from "../lib/useGraduatedPoolLiquidity";
 import type {
@@ -25,7 +26,23 @@ import type { FollowingActivity } from "../social/types";
 import { socialApiConfigured } from "../social/api";
 import { useFollowingActivity } from "../social/useFollowingActivity";
 
-type MarketSort = "market-cap" | "new" | "trending" | "volume-24h";
+type MarketSort = "attention" | "market-cap" | "new" | "trending" | "volume-24h";
+
+const rowsPerPage = 3;
+// Keep these breakpoints aligned with the market grid in style.css.
+const phoneWidth = "(max-width: 640px)";
+const tabletWidth = "(max-width: 1100px)";
+
+function subscribeToMarketGrid(onChange: () => void) {
+  const queries = [window.matchMedia(phoneWidth), window.matchMedia(tabletWidth)];
+  queries.forEach((query) => query.addEventListener("change", onChange));
+  return () => queries.forEach((query) => query.removeEventListener("change", onChange));
+}
+
+function marketGridColumns() {
+  if (window.matchMedia(phoneWidth).matches) return 1;
+  return window.matchMedia(tabletWidth).matches ? 2 : 3;
+}
 
 /** Distinct followed wallets that last acted on each market, keyed by lowercase token address. */
 function followSignal(
@@ -45,11 +62,16 @@ function sortMarkets(
   sort: MarketSort,
   stats: MarketPreviewStatsByToken,
 ) {
+  const now = Date.now();
   return [...tokens].sort((a, b) => {
     const aStats = stats[a.address.toLowerCase()];
     const bStats = stats[b.address.toLowerCase()];
     let difference = 0;
     switch (sort) {
+      case "attention":
+        difference = compareMarketAttention(aStats, bStats, now) ||
+          (b.marketCap ?? -1) - (a.marketCap ?? -1);
+        break;
       case "new":
         difference = Date.parse(b.createdAt) - Date.parse(a.createdAt);
         break;
@@ -61,7 +83,10 @@ function sortMarkets(
         difference = (bStats?.volume24h ?? -1) - (aStats?.volume24h ?? -1);
         break;
       default:
-        difference = (b.marketCap ?? -1) - (a.marketCap ?? -1);
+        difference =
+          (b.marketCap ?? -1) - (a.marketCap ?? -1) ||
+          (Date.parse(bStats?.lastTradeAt ?? "") || 0) - (Date.parse(aStats?.lastTradeAt ?? "") || 0) ||
+          (bStats?.volume24h ?? -1) - (aStats?.volume24h ?? -1);
     }
     return difference || Date.parse(b.createdAt) - Date.parse(a.createdAt);
   });
@@ -98,16 +123,20 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
       ? followSignal(following.data.items.map((item) => item.activity))
       : {};
   const [sort, setSort] = useState<MarketSort>(
-    lastCreatedToken ? "new" : "market-cap",
+    lastCreatedToken ? "new" : "attention",
   );
   const [view, setView] = useState<MarketView>("cards");
   const [search, setSearch] = useState("");
+  const [pageAnchor, setPageAnchor] = useState(0);
+  const results = useRef<HTMLDivElement>(null);
+  const columns = useSyncExternalStore(subscribeToMarketGrid, marketGridColumns, () => 3);
+  const pageSize = rowsPerPage * (view === "rows" ? 1 : columns);
   const previewStats = useMarketPreviewStats(
     publicClient as unknown as MarketPreviewStatsClient | undefined,
     tokens,
     marketsFetchedAt,
   );
-  const visible = useMemo(() => {
+  const matchingMarkets = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = tokens.filter((token) => {
       if ((token.quoteSymbol === "USDC.e" ? "usdc" : "weth") !== quoteFilter) return false;
@@ -122,7 +151,13 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
     });
     return sortMarkets(filtered, sort, previewStats);
   }, [tokens, filter, search, sort, previewStats, quoteFilter]);
-  const poolLiquidityWeth = useGraduatedPoolLiquidity(visible);
+  const pageCount = Math.max(1, Math.ceil(matchingMarkets.length / pageSize));
+  const page = Math.min(Math.floor(pageAnchor / pageSize), pageCount - 1);
+  const pageMarkets = useMemo(
+    () => matchingMarkets.slice(page * pageSize, (page + 1) * pageSize),
+    [matchingMarkets, page, pageSize],
+  );
+  const poolLiquidityWeth = useGraduatedPoolLiquidity(pageMarkets);
   const initialLoading = !marketsFetchedAt && !tokens.length && !error;
   const awaitingPool = tokens.some(
     (token) =>
@@ -156,6 +191,11 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [awaitingPool, loadMarkets, publicClient]);
+
+  function changePage(nextPage: number) {
+    setPageAnchor(nextPage * pageSize);
+    results.current?.focus();
+  }
 
   return (
     <main className="page-main">
@@ -198,22 +238,41 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
             <input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPageAnchor(0);
+              }}
               placeholder="Name, ticker or mint"
             />
           </label>
           {tokens.some((token) => token.quoteSymbol === "USDC.e") && (
-            <MarketQuoteAssetSelect value={quoteFilter} onChange={setQuoteFilter} />
+            <MarketQuoteAssetSelect
+              value={quoteFilter}
+              onChange={(quote) => {
+                setQuoteFilter(quote);
+                setPageAnchor(0);
+              }}
+            />
           )}
-          <MarketStatusFilter value={filter} onChange={setFilter} />
+          <MarketStatusFilter
+            value={filter}
+            onChange={(status) => {
+              setFilter(status);
+              setPageAnchor(0);
+            }}
+          />
           <div className="market-directory-actions">
             <label className="market-sort">
               <span>Sort</span>
               <select
                 value={sort}
-                onChange={(event) => setSort(event.target.value as MarketSort)}
+                onChange={(event) => {
+                  setSort(event.target.value as MarketSort);
+                  setPageAnchor(0);
+                }}
               >
-                <option value="market-cap">Market cap</option>
+                <option value="attention">Most active</option>
+                <option value="market-cap">FDV</option>
                 <option value="new">New</option>
                 <option value="trending">Trending</option>
                 <option value="volume-24h">Volume 24h</option>
@@ -249,16 +308,36 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
             </button>
           </div>
         </div>
-        <MarketList
-          tokens={visible}
-          poolLiquidityWeth={poolLiquidityWeth}
-          loading={initialLoading}
-          navigate={navigate}
-          highlightedToken={lastCreatedToken}
-          previewStats={previewStats}
-          followSignal={marketFollowSignal}
-          view={view}
-        />
+        <div
+          className="market-directory-results"
+          ref={results}
+          tabIndex={-1}
+          role="region"
+          aria-label="Market results"
+        >
+          <MarketList
+            tokens={pageMarkets}
+            poolLiquidityWeth={poolLiquidityWeth}
+            loading={initialLoading}
+            navigate={navigate}
+            highlightedToken={lastCreatedToken}
+            previewStats={previewStats}
+            followSignal={marketFollowSignal}
+            view={view}
+            skeletonCount={Math.min(6, pageSize)}
+          />
+        </div>
+        {pageCount > 1 && (
+          <nav className="market-pagination" aria-label="Market pages">
+            <button type="button" onClick={() => changePage(page - 1)} disabled={page === 0}>
+              Previous
+            </button>
+            <span role="status">Page {page + 1} of {pageCount}</span>
+            <button type="button" onClick={() => changePage(page + 1)} disabled={page === pageCount - 1}>
+              Next
+            </button>
+          </nav>
+        )}
       </section>
     </main>
   );
