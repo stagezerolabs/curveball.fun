@@ -1,4 +1,4 @@
-import { UsdAmount } from "./UsdAmount";
+import { QuoteAmount } from "./QuoteAmount";
 import { formatEthAmount, formatPercent } from "../lib/format.js";
 import { graduationPercent, graduationStats } from "../lib/graduationStats";
 import { getMarketDisplayStatus } from "../lib/marketState";
@@ -39,6 +39,7 @@ export function LaunchGallery({
 /** Graduation progress for the selected launch, the same figures the market shows. */
 export function LaunchSummary({ token }: { token: Token }) {
   const status = getMarketDisplayStatus(token);
+  const quoteSymbol = token.quoteSymbol ?? "WETH";
   const { quoteTarget, quoteRaised, quoteProgress, targetMarketCap } =
     graduationStats(token);
   const raisedPercent = graduationPercent(token) ?? 0;
@@ -51,10 +52,10 @@ export function LaunchSummary({ token }: { token: Token }) {
       {token.graduated ? null : (
         <div className="launch-summary-progress">
           <span>
-            WETH raised
+            {quoteSymbol} raised
             <strong>
               {quoteTarget !== null
-                ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} WETH`
+                ? `${formatEthAmount(quoteRaised)} / ${formatEthAmount(quoteTarget)} ${quoteSymbol}`
                 : "—"}
             </strong>
           </span>
@@ -64,7 +65,7 @@ export function LaunchSummary({ token }: { token: Token }) {
             aria-valuenow={Math.round(raisedPercent)}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="WETH raised toward graduation"
+            aria-label={`${quoteSymbol} raised toward graduation`}
           >
             <span style={{ width: formatPercent(raisedPercent) }} />
           </span>
@@ -72,9 +73,9 @@ export function LaunchSummary({ token }: { token: Token }) {
       )}
       <dl className="launch-summary-stats">
         <div>
-          <dt>Current cap</dt>
+          <dt>FDV</dt>
           <dd>
-            <UsdAmount weth={token.marketCap} compact />
+            <QuoteAmount symbol={quoteSymbol} value={token.marketCap} compact />
           </dd>
         </div>
         {token.graduated ? null : quoteTarget !== null &&
@@ -86,14 +87,14 @@ export function LaunchSummary({ token }: { token: Token }) {
         ) : quoteTarget !== null ? (
           <div>
             <dt>Graduation target</dt>
-            <dd>{formatEthAmount(quoteTarget)} WETH</dd>
+            <dd>{formatEthAmount(quoteTarget)} {quoteSymbol}</dd>
           </div>
         ) : null}
         {token.graduated ? null : (
           <div>
-            <dt>Market cap at graduation</dt>
+            <dt>FDV at graduation</dt>
             <dd>
-              <UsdAmount weth={targetMarketCap} compact />
+              <QuoteAmount symbol={quoteSymbol} value={targetMarketCap} compact />
             </dd>
           </div>
         )}

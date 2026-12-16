@@ -26,7 +26,7 @@ import type { FollowingActivity } from "../social/types";
 import { socialApiConfigured } from "../social/api";
 import { useFollowingActivity } from "../social/useFollowingActivity";
 
-type MarketSort = "attention" | "market-cap" | "new" | "trending" | "volume-24h";
+type MarketSort = "attention" | "market-cap" | "new" | "trending" | "volume-24h" | "wallets-24h";
 
 const rowsPerPage = 3;
 // Keep these breakpoints aligned with the market grid in style.css.
@@ -81,6 +81,9 @@ function sortMarkets(
         break;
       case "volume-24h":
         difference = (bStats?.volume24h ?? -1) - (aStats?.volume24h ?? -1);
+        break;
+      case "wallets-24h":
+        difference = (bStats?.activeWallets24h ?? -1) - (aStats?.activeWallets24h ?? -1);
         break;
       default:
         difference =
@@ -276,6 +279,7 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
                 <option value="new">New</option>
                 <option value="trending">Trending</option>
                 <option value="volume-24h">Volume 24h</option>
+                <option value="wallets-24h">Active wallets 24h</option>
               </select>
             </label>
             <MarketViewSwitch value={view} onChange={setView} />

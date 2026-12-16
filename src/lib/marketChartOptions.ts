@@ -1,4 +1,5 @@
 import { formatUsdcAmount } from "../components/QuoteAmount";
+import { formatEthAmount } from "./format.js";
 import type { MarketCandle } from "./marketChart";
 
 type ChartColors = {
@@ -32,9 +33,17 @@ export function buildMarketChartOptions(
   usdPerEth?: number | null,
   chartStyle: MarketChartStyle = "line",
   quoteSymbol?: string | null,
+  valuationCurrency?: "usd" | "quote",
 ) {
   const times = candles.map((candle) => candle.time);
   const latest = candles.at(-1);
+  const format = (value: number) => {
+    if (valuationCurrency === "usd") return formatMarketCap(value, 1);
+    if (valuationCurrency === "quote" && quoteSymbol !== "USDC.e") {
+      return `${formatEthAmount(value)} ${quoteSymbol ?? "WETH"}`;
+    }
+    return formatMarketCap(value, usdPerEth, quoteSymbol);
+  };
   const axisLine = { show: false };
   const axisTick = { show: false };
   const latestMarker = latest
@@ -50,7 +59,7 @@ export function buildMarketChartOptions(
         label: {
           show: true,
           position: "end" as const,
-          formatter: formatMarketCap(latest.close, usdPerEth, quoteSymbol),
+          formatter: format(latest.close),
           color: "#10170f",
           backgroundColor: colors.lime,
           padding: [5, 8],
@@ -115,24 +124,24 @@ export function buildMarketChartOptions(
         scale: true,
         splitNumber: 5,
         min: (range: { min: number; max: number }) =>
-          range.min -
-          Math.max((range.max - range.min) * 0.08, range.min * 0.01),
+          Math.max(
+            0,
+            range.min - Math.max((range.max - range.min) * 0.08, range.min * 0.01),
+          ),
         max: (range: { min: number; max: number }) =>
-          range.max +
-          Math.max((range.max - range.min) * 0.08, range.max * 0.01),
+          range.max + Math.max((range.max - range.min) * 0.08, range.max * 0.01),
         axisLine,
         axisTick,
         axisLabel: {
           color: colors.text,
           margin: 14,
-          formatter: (value: number) => formatMarketCap(value, usdPerEth, quoteSymbol),
+          formatter: format,
         },
         splitLine: { lineStyle: { color: colors.grid } },
         axisPointer: {
           show: true,
           label: {
-            formatter: ({ value }: { value: number }) =>
-              formatMarketCap(value, usdPerEth, quoteSymbol),
+            formatter: ({ value }: { value: number }) => format(value),
           },
         },
       },
@@ -153,7 +162,7 @@ export function buildMarketChartOptions(
       chartStyle === "line"
         ? {
             type: "line" as const,
-            name: "Market cap",
+            name: "FDV",
             data: candles.map((candle) => candle.close),
             showSymbol: false,
             symbol: "circle",
@@ -177,7 +186,7 @@ export function buildMarketChartOptions(
           }
         : {
             type: "candlestick" as const,
-            name: "Market cap",
+            name: "FDV",
             data: candles.map((candle) => [
               candle.open,
               candle.close,

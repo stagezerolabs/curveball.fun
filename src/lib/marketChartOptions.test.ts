@@ -73,6 +73,22 @@ describe("market chart options", () => {
     expect(options.series[0].markLine?.label.formatter).toBe("$4K");
   });
 
+  test("plots historical USD closes without an ATH marker or live FX", () => {
+    const options = buildMarketChartOptions(
+      [{ time: 86_400, open: 1_500, high: 3_500, low: 1_200, close: 2_000, volume: 1 }],
+      colors,
+      86_400,
+      2_000,
+      "line",
+      "WETH",
+      "usd",
+    );
+    expect(options.series[0].data).toEqual([2_000]);
+    expect(options.series[0]).not.toHaveProperty("markPoint");
+    expect(options.yAxis[0].axisLabel.formatter?.(3_500)).toBe("$3.5K");
+    expect(options.yAxis[0].max?.({ min: 2_000, max: 2_000 })).toBe(2_020);
+  });
+
   test("does not label ETH values as prices before the USD rate loads", () => {
     const options = buildMarketChartOptions(
       [{ time: 60, open: 2, high: 3, low: 1, close: 2, volume: 1 }],
@@ -81,5 +97,11 @@ describe("market chart options", () => {
 
     expect(options.yAxis[0].axisLabel.formatter?.(2)).toBe("—");
     expect(options.series[0].markLine?.label.formatter).toBe("—");
+  });
+
+  test("keeps the FDV axis at or above zero when adding padding", () => {
+    const [axis] = buildMarketChartOptions([], colors).yAxis;
+    expect(axis.min?.({ min: 1_000, max: 186_000 })).toBe(0);
+    expect(axis.min?.({ min: 50_000, max: 150_000 })).toBe(42_000);
   });
 });

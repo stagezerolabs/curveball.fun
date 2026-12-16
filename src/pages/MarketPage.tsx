@@ -16,7 +16,7 @@ import {
 import { activeChainId, usdcLaunchpadAddress } from "../lib/web3";
 import { isHiddenMarketAddress } from "../lib/marketVisibility";
 import type { MarketPriceChange } from "../lib/marketChart";
-import { useGraduatedPoolPrice } from "../lib/useGraduatedPoolPrice";
+import { useGraduatedPoolStats } from "../lib/useGraduatedPoolStats";
 import { useMarketPreviewStats } from "../lib/useMarketPreviewStats";
 import type { MarketPreviewStatsClient } from "../lib/marketPreviewStats";
 import { socialApiBaseUrl } from "../social/api";
@@ -112,7 +112,7 @@ export function MarketPage({
           discordUrl: resolvedToken.socialsEdited ? resolvedToken.discordUrl : resolvedToken.discordUrl || metadataDetails.discordUrl,
         }
       : resolvedToken;
-  const poolPrice = useGraduatedPoolPrice(resolvedToken);
+  const pool = useGraduatedPoolStats(resolvedToken);
   const fetchedAt = tokenFetchedAt[key];
   const statsTokens = useMemo(
     () => (resolvedToken ? [resolvedToken] : []),
@@ -258,7 +258,7 @@ export function MarketPage({
         navigate={navigate}
         marketCapChange={marketCapChange}
         activityStats={activityStats[key]}
-        poolPrice={poolPrice}
+        poolPrice={pool.price}
       />
 
       <div className="market-workspace">
@@ -272,6 +272,7 @@ export function MarketPage({
             }
           >
             <MarketChart
+              key={key}
               token={resolvedToken}
               navigate={navigate}
               refreshKey={fetchedAt}
@@ -286,7 +287,11 @@ export function MarketPage({
           ) : (
             <>
               <TradePanel token={resolvedToken} address={walletAddress} />
-              <MilestonePanel token={resolvedToken} address={walletAddress} />
+              <MilestonePanel
+                token={resolvedToken}
+                address={walletAddress}
+                poolLiquidity={pool.liquidity}
+              />
             </>
           )}
         </aside>

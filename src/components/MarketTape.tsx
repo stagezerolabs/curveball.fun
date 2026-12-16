@@ -19,7 +19,7 @@ function CurveStats({ stats }: { stats?: CurveTapeDisplay }) {
         <span>24h</span>
       </span>
       <span className="market-snapshot market-snapshot-curve">
-        <span>$CURVE Market cap</span>
+        <span>$CURVE FDV</span>
         <strong>{stats?.marketCap ?? "—"}</strong>
       </span>
       <span className="market-snapshot market-snapshot-curve">

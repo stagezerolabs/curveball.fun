@@ -6,6 +6,7 @@ import { getMarketDisplayStatus } from "../lib/marketState";
 import { useTraderName } from "../social/useTraderName";
 import type { MarketPreviewStatsByToken } from "../lib/marketPreviewStats";
 import { graduationPercent } from "../lib/graduationStats";
+import { formatMarketAge } from "../lib/marketDisplay";
 import type { Navigate, Token } from "../types";
 
 function MarketCardCreator({ address }: { address: Token["creator"] }) {
@@ -83,6 +84,9 @@ export function MarketList({
             const status = getMarketDisplayStatus(token);
             const stats = previewStats[token.address.toLowerCase()];
             const raisedPercent = graduationPercent(token) ?? 0;
+            const lastTradeTime = Date.parse(stats?.lastTradeAt ?? "");
+            const lastTrade = Number.isFinite(lastTradeTime) ? new Date(lastTradeTime) : null;
+            const lastTradeAge = lastTrade ? formatMarketAge(lastTrade.toISOString()) : null;
             return (
               <li key={token.address}>
                 <article
@@ -106,12 +110,6 @@ export function MarketList({
                       <div className="market-card-byline">
                         <span className="market-card-symbol">
                           ${token.symbol}
-                        </span>
-                        <span className={`market-card-status ${status.kind}`}>
-                          <span aria-hidden="true" />
-                          {status.kind === "live"
-                            ? "On the curve"
-                            : status.label}
                         </span>
                         <MarketCardCreator address={token.creator} />
                       </div>
@@ -169,7 +167,7 @@ export function MarketList({
                       </dd>
                     </div>
                     <div>
-                      <dt>Market cap</dt>
+                      <dt>FDV</dt>
                       <dd>
                         <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
                       </dd>
@@ -196,10 +194,19 @@ export function MarketList({
                         ? "Fee unavailable"
                         : `Fee ${(token.feeBps / 100).toFixed(2)}%`}
                     </span>
+                    {lastTrade ? (
+                      <time className="market-card-last-trade" dateTime={lastTrade.toISOString()} title={lastTrade.toLocaleString()}>
+                        Last trade {lastTradeAge === "now" ? "just now" : `${lastTradeAge} ago`}
+                      </time>
+                    ) : stats?.lastTradeAt === null ? (
+                      <span className="market-card-last-trade">No trades yet</span>
+                    ) : null}
                     <span className="market-card-curve">
-                      {token.graduated
-                        ? "Graduated · 100%"
-                        : `${raisedPercent.toFixed(1)}% raised`}
+                      {status.kind === "live"
+                        ? `${raisedPercent.toFixed(1)}% raised`
+                        : status.kind === "graduated"
+                          ? "Graduated · 100%"
+                          : status.label}
                     </span>
                   </div>
                 </article>

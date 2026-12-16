@@ -1,6 +1,6 @@
 import { AppLink } from "./Navigation";
 import { TokenAvatar } from "./TokenAvatar";
-import { UsdAmount } from "./UsdAmount";
+import { QuoteAmount } from "./QuoteAmount";
 import { formatAddress, formatPercent } from "../lib/format.js";
 import { getMarketDisplayStatus } from "../lib/marketState";
 import { graduationPercent } from "../lib/graduationStats";
@@ -39,9 +39,9 @@ export function DiscoveryCard({
           <span className="discovery-card-rule" />
           <span className="discovery-card-cap">
             <strong>
-              <UsdAmount weth={token.marketCap} compact />
+              <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
             </strong>
-            <small>market cap</small>
+            <small>FDV</small>
           </span>
           <span
             className="discovery-card-progress"

@@ -14,6 +14,7 @@ import { formatUsd, useEthUsdRate } from "./UsdAmount";
 
 const HOLDER_LIMIT = 50;
 const PAGE_SIZE = 10;
+const BURN_ADDRESS = "0x000000000000000000000000000000000000dead";
 
 type Holder = { address: Address; balance: bigint };
 
@@ -122,8 +123,8 @@ export function MarketHolders({
       if (!client) throw new Error("No chain client available.");
       const latestBlock = await client.getBlockNumber();
       const block = latestBlock > 0n ? latestBlock - 1n : latestBlock;
-      const excluded = [token.factory, token.pool].filter(
-        (value): value is Address => Boolean(value),
+      const excluded = [BURN_ADDRESS, token.factory, token.pool].filter(
+        (address): address is Address => Boolean(address),
       );
       const holders = await readHolderSnapshot(
         client,
@@ -153,6 +154,7 @@ export function MarketHolders({
   const firstHolder = currentPage * PAGE_SIZE;
   const visibleHolders = holders.slice(firstHolder, firstHolder + PAGE_SIZE);
   const eligibleSupply = active.data?.eligibleSupply ?? 0n;
+  const topTenBalance = holders.slice(0, 10).reduce((sum, holder) => sum + holder.balance, 0n);
   const unavailable = !backendEnabled && !client;
 
   return (
@@ -160,6 +162,14 @@ export function MarketHolders({
       className="market-holders"
       aria-busy={active.isPending && !unavailable}
     >
+      {eligibleSupply > 0n && (
+        <section className="market-holder-concentration" aria-label="Holder concentration">
+          <div className="market-holder-share">
+            <strong>{holderPercentage(topTenBalance, eligibleSupply).toFixed(2)}%</strong>
+            <span>held by the top 10 wallets</span>
+          </div>
+        </section>
+      )}
       {unavailable ? (
         <p className="market-activity-status" role="alert">
           Holder balances are unavailable right now.

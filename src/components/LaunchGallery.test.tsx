@@ -62,15 +62,15 @@ test("the summary shows graduation progress like the market panel", () => {
   expect(html).not.toContain("24.4%");
   expect(html).toContain("WETH raised");
   expect(html).toContain("0.2425 / 4 WETH");
-  expect(html).toContain("Current cap");
+  expect(html).toContain(">FDV<");
   expect(html).toContain("6.1%");
-  expect(html).toContain("Market cap at graduation");
+  expect(html).toContain("FDV at graduation");
   expect(html).not.toContain("View market");
 });
 
-test("a graduated launch shows only its market cap", () => {
+test("a graduated launch shows only its FDV", () => {
   const html = render(<LaunchSummary token={token({ graduated: true })} />);
-  expect(html).toContain("Current cap");
+  expect(html).toContain(">FDV<");
   expect(html).not.toContain("WETH raised");
-  expect(html).not.toContain("Market cap at graduation");
+  expect(html).not.toContain("FDV at graduation");
 });

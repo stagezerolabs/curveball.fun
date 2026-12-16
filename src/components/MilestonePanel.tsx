@@ -42,9 +42,11 @@ function InfoIcon() {
 export function MilestonePanel({
   token,
   address,
+  poolLiquidity,
 }: {
   token: Token;
   address?: Address;
+  poolLiquidity?: number | null;
 }) {
   const [openDetail, setOpenDetail] = useState<"progress" | "fees" | null>(
     null,
@@ -204,7 +206,7 @@ export function MilestonePanel({
                 </div>
               ))}
             <div>
-              <dt>Market cap at graduation</dt>
+              <dt>FDV at graduation</dt>
               <dd>
                 <QuoteAmount symbol={token.quoteSymbol} value={targetMarketCap} compact />
               </dd>
@@ -213,9 +215,9 @@ export function MilestonePanel({
         </div>
       ) : (
         <div className="milestone-bar-row">
-          <span>Market cap</span>
+          <span>Pool liquidity</span>
           <strong>
-            <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
+            <QuoteAmount symbol={token.quoteSymbol} value={poolLiquidity} compact />
           </strong>
         </div>
       )}

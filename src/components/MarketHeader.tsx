@@ -1,6 +1,8 @@
 import { QuoteAmount } from "./QuoteAmount";
+import { formatUsd, UsdAmount } from "./UsdAmount";
+import { curveToken } from "../../deployments/4153/curve-activation-schedule.json";
 import { ArrowIcon } from "./ArrowIcon";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { TokenAvatar } from "./TokenAvatar";
@@ -15,6 +17,7 @@ import type { MarketPreviewStats } from "../lib/marketPreviewStats";
 import { formatMarketAge, formatMarketCount } from "../lib/marketDisplay";
 import { graduationPercent, graduationStats } from "../lib/graduationStats";
 import { useTraderName } from "../social/useTraderName";
+import { tokenSupply } from "../markets/api";
 
 function Socials({ token }: { token: Token }) {
   const links = [
@@ -91,6 +94,18 @@ export function MarketHeader({
   const { quoteRaised, quoteTarget } = graduationStats(token);
   const raisedPercent = graduationPercent(token) ?? 0;
   const status = getMarketDisplayStatus(token);
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const volumeId = useId();
+  const buyVolume = activityStats?.buyVolume24h;
+  const sellVolume = activityStats?.sellVolume24h;
+  const hasVolumeSplit = buyVolume != null && sellVolume != null;
+  const totalVolume = hasVolumeSplit ? buyVolume + sellVolume : 0;
+  const buyShare = hasVolumeSplit && totalVolume > 0 ? buyVolume / totalVolume * 100 : 0;
+  const volumeInUsd = (volume: number) =>
+    quoteSymbol === "USDC.e" ? formatUsd(volume) : <UsdAmount weth={volume} />;
+  const price = status.kind === "graduated" ? poolPrice : token.price;
+  const supply = tokenSupply(token);
+  const fdv = price != null && supply != null ? price * supply : token.marketCap;
   const { label: creatorName } = useTraderName(token.creator);
   const [copyFeedback, setCopyFeedback] = useState<{
     kind: "success" | "error";
@@ -123,15 +138,17 @@ export function MarketHeader({
     raisedPercent < 100;
   const pulseDuration = 2.6 - raisedPercent * 0.017;
   const pulseDim = 0.9 - raisedPercent * 0.0015;
+  const headlinePercent = activityStats ? activityStats.change24h : marketCapChange?.percent;
+  const sinceFirstTrade = !activityStats && marketCapChange?.period === "since first trade";
   const direction =
-    marketCapChange?.percent == null
+    headlinePercent == null
       ? "unavailable"
-      : marketCapChange.percent > 0
+      : headlinePercent > 0
         ? "up"
-        : marketCapChange.percent < 0
+        : headlinePercent < 0
           ? "down"
           : "flat";
-  const magnitude = Math.abs(marketCapChange?.percent ?? 0);
+  const magnitude = Math.abs(headlinePercent ?? 0);
   const formattedChange =
     magnitude > 0 && magnitude < 0.01
       ? "<0.01"
@@ -144,7 +161,12 @@ export function MarketHeader({
       <div className="market-header-left">
         <div className="market-header-content">
           <div className="market-token-summary">
-            <TokenAvatar token={token} className="market-avatar" />
+            <TokenAvatar
+              token={token}
+              className={token.address.toLowerCase() === curveToken.toLowerCase()
+                ? "market-avatar market-avatar-curve"
+                : "market-avatar"}
+            />
             <div className="market-identity">
               <div className="market-title-row">
                 <h1>{token.name}</h1>
@@ -242,16 +264,16 @@ export function MarketHeader({
       <div className="market-headline-stats">
         <dl className="market-stat-summary">
           <div className="market-stat-cap">
-            <dt>Market cap</dt>
+            <dt title="Fully diluted valuation: token price × total supply">FDV</dt>
             <dd>
-              <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} compact />
+              <QuoteAmount symbol={token.quoteSymbol} value={fdv} compact />
             </dd>
             <dd
               className={`market-cap-change ${direction}`}
               aria-label={
-                marketCapChange
-                  ? `Market cap ${direction} ${formattedChange} percent ${marketCapChange.period === "24h" ? "in the last 24 hours" : "since the first trade"}`
-                  : "Market cap change unavailable until trade history loads"
+                headlinePercent != null
+                  ? `Price in ${quoteSymbol} ${direction} ${formattedChange} percent ${sinceFirstTrade ? "since the first trade" : "in the last 24 hours"}`
+                  : "Price change unavailable until trade history loads"
               }
             >
               <strong aria-hidden="true">
@@ -263,23 +285,20 @@ export function MarketHeader({
                     className="trend-arrow"
                   />
                 ) : null}
-                {marketCapChange ? `${formattedChange}%` : "—"}
+                {headlinePercent != null ? `${formattedChange}%` : "—"}
               </strong>
               <span>
-                {marketCapChange?.period === "since first trade"
-                  ? "since launch"
-                  : "24H"}
+                {sinceFirstTrade ? "since launch" : "24H"}
               </span>
             </dd>
           </div>
-          {status.kind === "graduated" ? (
-            <div className="market-stat-price">
-              <dt>Token price</dt>
-              <dd>
-                <QuoteAmount symbol={token.quoteSymbol} value={poolPrice} />
-              </dd>
-            </div>
-          ) : (
+          <div className="market-stat-price">
+            <dt>Token price</dt>
+            <dd>
+              <QuoteAmount symbol={token.quoteSymbol} value={price} />
+            </dd>
+          </div>
+          {status.kind !== "graduated" && (
             <div className="market-stat-progress">
               <dt>Total deposits</dt>
               <dd>
@@ -356,15 +375,19 @@ export function MarketHeader({
           </dd>
         </div>
         <div>
-          <dt>ATH</dt>
-          <dd>
-            <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.athMarketCap} compact />
-          </dd>
-        </div>
-        <div>
           <dt>24HR VOL</dt>
           <dd>
-            <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.volume24h} compact />
+            {hasVolumeSplit ? (
+              <button className="market-volume-toggle" type="button"
+                aria-expanded={volumeOpen} aria-controls={volumeId}
+                onClick={() => setVolumeOpen((open) => !open)}>
+                <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.volume24h} compact />
+                <span className="visually-hidden"> 24-hour volume breakdown</span>
+                <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+                  <path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+              </button>
+            ) : <QuoteAmount symbol={token.quoteSymbol} value={activityStats?.volume24h} compact />}
           </dd>
         </div>
         <div>
@@ -375,6 +398,25 @@ export function MarketHeader({
           <div>
             <dt>TRADERS</dt>
             <dd>{formatMarketCount(activityStats?.traders)}</dd>
+          </div>
+        )}
+        {hasVolumeSplit && (
+          <div id={volumeId} className="market-volume-breakdown" hidden={!volumeOpen}>
+            <dt>24-hour volume breakdown</dt>
+            <dd>
+              <div className="market-volume-values">
+                <span>Buys <strong>{volumeInUsd(buyVolume)}</strong></span>
+                <span>Sells <strong>{volumeInUsd(sellVolume)}</strong></span>
+              </div>
+              <div className="market-volume-track" aria-hidden="true">
+                {totalVolume > 0 && (
+                  <>
+                    <span className="market-volume-buy" style={{ width: `${buyShare}%` }} />
+                    <span className="market-volume-sell" style={{ width: `${100 - buyShare}%` }} />
+                  </>
+                )}
+              </div>
+            </dd>
           </div>
         )}
       </dl>

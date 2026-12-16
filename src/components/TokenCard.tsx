@@ -44,7 +44,7 @@ export function TokenCard({
         <span className="tcard-body">
           <span className="tcard-figures">
             <span>
-              <small>Market cap</small>
+              <small>FDV</small>
               <strong>
                 <QuoteAmount symbol={token.quoteSymbol} value={token.marketCap} />
               </strong>

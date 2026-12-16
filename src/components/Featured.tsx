@@ -73,7 +73,7 @@ export function Featured({
               </span>
             </span>
             <span className="featured-leader-cap">
-              <small>MCAP</small>
+              <small>FDV</small>
               <strong>
                 <QuoteAmount value={leader.marketCap} symbol={leader.quoteSymbol} />
               </strong>

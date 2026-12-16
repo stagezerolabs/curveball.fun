@@ -41,7 +41,7 @@ test("graduation feature shows only the top three live coins", () => {
   expect(html).toContain("$C3");
   expect(html).toContain("$C2");
   expect(html).not.toContain("$C1");
-  expect(html).toContain("MCAP");
+  expect(html).toContain("FDV");
   expect(html.match(/class="featured-halo"/g)?.length).toBe(1);
 });
 
@@ -57,6 +57,8 @@ test("market cards show creator, changes, volume, liquidity and cap", () => {
           transactions: 128,
           traders: 42,
           volume24h: 8.25,
+          activeWallets24h: 17,
+          lastTradeAt: "2026-01-01T00:01:00.000Z",
           change1h: 10,
           change6h: -3.2,
           change24h: 0,
@@ -75,12 +77,15 @@ test("market cards show creator, changes, volume, liquidity and cap", () => {
   expect(html).toContain("1H");
   expect(html).toContain("6H");
   expect(html).toContain("24H");
-  expect(html).toContain("Market cap");
+  expect(html).toContain("FDV");
   expect(html).toContain("Volume 24h");
+  expect(html).not.toContain("17 wallets · 24h");
+  expect(html).toContain('dateTime="2026-01-01T00:01:00.000Z"');
+  expect(html).toContain("Last trade");
   expect(html).toContain("Liquidity");
   expect(html).toContain("+10.0%");
   expect(html).toContain("-3.2%");
-  expect(html).toContain("On the curve");
+  expect(html).not.toContain("On the curve");
   expect(html).toContain("10.0% raised");
   expect(html).toContain(
     'class="market-card-progress-track" value="10" max="100"',
@@ -132,6 +137,7 @@ test("graduated markets keep a full progress bar", () => {
     'class="market-card-progress-track" value="100" max="100"',
   );
   expect(html).toContain("Graduated · 100%");
+  expect(html).not.toContain("market-card-status");
 });
 
 test("a filled curve waiting for graduation is not marked live", () => {

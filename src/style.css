@@ -1518,24 +1518,6 @@ a.market-snapshot-token:focus-visible {
   object-fit: cover;
   width: 100%;
 }
-.market-card-status {
-  background: rgba(11, 14, 12, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  bottom: 8px;
-  color: #f2f4ec;
-  font-size: 11px;
-  font-weight: 700;
-  left: 8px;
-  padding: 4px 9px;
-  position: absolute;
-}
-.market-card-status.live {
-  color: #5fd39a;
-}
-.market-card-status.ready {
-  color: var(--orange-ink);
-}
 .market-card-content {
   display: flex;
   flex: 1;
@@ -3458,6 +3440,9 @@ select:focus-visible {
   height: 144px;
   width: 144px;
 }
+img.market-avatar-curve {
+  clip-path: inset(0 round 24%);
+}
 .market-identity {
   display: grid;
   flex: 1;
@@ -3636,6 +3621,9 @@ select:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 144px;
   padding: 22px 24px;
+}
+.market-stat-summary > .market-stat-progress {
+  grid-column: 1 / -1;
 }
 .market-headline-stats dt {
   color: var(--muted);
@@ -3966,6 +3954,21 @@ select:focus-visible {
   background: var(--lime);
   display: block;
   height: 100%;
+}
+.market-holder-concentration {
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  padding: 14px 18px;
+}
+.market-holder-share {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.market-holder-share strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
 }
 .market-activity-status {
   color: var(--muted);
@@ -9491,39 +9494,6 @@ img.profile-hero-avatar {
   margin-left: 4px;
   overflow-wrap: anywhere;
 }
-.market-card-status {
-  align-items: center;
-  align-self: auto;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  bottom: auto;
-  color: var(--muted);
-  display: inline-flex;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 7px;
-  left: auto;
-  margin: 0;
-  padding: 0;
-  position: static;
-  white-space: nowrap;
-}
-.market-card-status span {
-  background: currentColor;
-  border-radius: 50%;
-  height: 7px;
-  width: 7px;
-}
-.market-card-status.live {
-  color: var(--market-up);
-}
-.market-card-status.graduated {
-  color: var(--muted);
-}
-.market-card-status.ready {
-  color: var(--orange-ink);
-}
 .market-card .market-card-metrics {
   display: grid;
   gap: 10px;
@@ -9602,7 +9572,8 @@ img.profile-hero-avatar {
   font-weight: 700;
   padding: 4px 9px;
 }
-.market-card-curve {
+.market-card-curve,
+.market-card-last-trade {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -9656,12 +9627,12 @@ img.profile-hero-avatar {
   display: grid;
   gap: 16px;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0;
   padding: 20px 24px;
 }
 .market-detail-activity.is-graduated {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .market-detail-activity div {
   min-width: 0;
@@ -9686,6 +9657,53 @@ img.profile-hero-avatar {
 }
 .market-detail-activity dd.negative {
   color: var(--market-down);
+}
+.market-volume-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 4px;
+  padding: 0;
+}
+.market-volume-toggle svg {
+  color: var(--muted);
+  flex: none;
+}
+.market-volume-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.market-volume-breakdown {
+  border-top: 1px solid var(--line);
+  grid-column: 1 / -1;
+  padding-top: 12px;
+}
+.market-volume-breakdown dd {
+  font-weight: 500;
+  white-space: normal;
+}
+.market-volume-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: space-between;
+}
+.market-volume-track {
+  background: var(--raise);
+  border-radius: 999px;
+  display: flex;
+  height: 5px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.market-volume-buy {
+  background: var(--market-up);
+}
+.market-volume-sell {
+  background: var(--market-down);
 }
 
 /* Token facts at the end of the market detail page. */

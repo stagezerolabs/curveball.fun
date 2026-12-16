@@ -9,7 +9,7 @@ test("CURVE tape shows market cap, volume and burns without historical sales", (
     />,
   );
   expect(html).toContain("$570");
-  expect(html).toContain("Market cap");
+  expect(html).toContain("FDV");
   expect(html).toContain("$33.5K");
   expect(html).toContain("40M");
   expect(html).not.toContain("Net sold");

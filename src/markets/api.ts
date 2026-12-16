@@ -102,7 +102,7 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   return payload as T;
 }
 
-function tokenSupply(token: Token) {
+export function tokenSupply(token: Token) {
   if (token.supply && /^\d+$/.test(token.supply))
     return Number(formatEther(BigInt(token.supply)));
   if (token.price && token.marketCap) return token.marketCap / token.price;
@@ -259,9 +259,26 @@ export async function fetchMarketCandles(
     `/v1/markets/${token.address}/candles?interval=${interval}&limit=2000`,
     signal,
   );
+  return valuationCandles(token, result.items);
+}
+
+export async function fetchMarketFdvCandles(
+  token: Token,
+  interval: number,
+  signal?: AbortSignal,
+): Promise<MarketCandle[]> {
+  const result = await request<{
+    currency: "usd";
+    items: CandleRow[];
+  }>(`/v1/markets/${token.address}/candles?interval=${interval}&limit=2000&currency=usd`, signal);
+  if (result.currency !== "usd") throw new Error("Historical USD prices are unavailable.");
+  return valuationCandles(token, result.items);
+}
+
+function valuationCandles(token: Token, rows: CandleRow[]): MarketCandle[] {
   const supply = tokenSupply(token);
   if (!supply || !Number.isFinite(supply)) return [];
-  return result.items.map((row) => ({
+  return rows.map((row) => ({
     time: Math.floor(Date.parse(row.bucketStart) / 1_000),
     open: Number(formatEther(BigInt(row.openPriceX18))) * supply,
     high: Number(formatEther(BigInt(row.highPriceX18))) * supply,
@@ -328,7 +345,7 @@ export async function fetchMarketHolders(
     followedHolderCount: number;
     items: Array<{ address: Address; balance: string; isFollowed: boolean }>;
   }>(
-    `/v1/markets/${tokenAddress}/holders?atBlock=${atBlock === null ? "" : atBlock}&limit=500`,
+    `/v1/markets/${tokenAddress}/holders?atBlock=${atBlock === null ? "" : atBlock}&limit=50`,
     signal,
   );
   return {

@@ -7,6 +7,7 @@ import {
   encodeCursor,
 } from "../../transport/params.mjs";
 import { pulseGraph } from "../pulse/pulse.mjs";
+import { aggregateUsdCandles, historicalQuoteRates } from "./valuation.mjs";
 
 const zeroAddress = "0x0000000000000000000000000000000000000000";
 const burnAddress = "0x000000000000000000000000000000000000dead";
@@ -391,6 +392,37 @@ export async function marketCandles(url, tokenAddress) {
   }
   const from = url.searchParams.get("from");
   const limit = boundedLimit(url, 500, 2_000);
+  if (url.searchParams.get("currency") === "usd") {
+    const fromSeconds = from == null ? null : Date.parse(from) / 1000;
+    if (fromSeconds != null && !Number.isFinite(fromSeconds)) {
+      throw Object.assign(new Error("Invalid candle start time."), { status: 400 });
+    }
+    const [market, history] = await Promise.all([
+      pool.query(
+        "SELECT launchpad_address FROM markets WHERE chain_id=$1 AND token_address=$2 AND orphaned=false",
+        [config.chainId, tokenAddress],
+      ),
+      pool.query(
+        `SELECT EXTRACT(EPOCH FROM bucket_start) AS time,
+          open_price_x18,high_price_x18,low_price_x18,close_price_x18,gross_quote_volume
+        FROM market_candles WHERE chain_id=$1 AND token_address=$2 AND interval_seconds=60
+          AND bucket_start<date_trunc('minute',now())
+        ORDER BY bucket_start`,
+        [config.chainId, tokenAddress],
+      ),
+    ]);
+    if (!market.rows.length) {
+      throw Object.assign(new Error("Market not found."), { status: 404 });
+    }
+    const deployment = config.deployments.find(
+      (entry) => entry.address.toLowerCase() === market.rows[0].launchpad_address.toLowerCase(),
+    );
+    const rates = await historicalQuoteRates(deployment?.kind, history.rows.map((row) => Number(row.time)))
+      .catch((cause) => {
+        throw Object.assign(new Error("Historical USD prices are temporarily unavailable.", { cause }), { status: 503 });
+      });
+    return aggregateUsdCandles(history.rows, rates, interval, fromSeconds, limit);
+  }
   const result = await pool.query(
     `SELECT bucket_start,open_price_x18,high_price_x18,low_price_x18,close_price_x18,
       gross_quote_volume,wallet_cash_turnover,token_volume,trade_count,buy_count,sell_count
@@ -432,25 +464,51 @@ export async function marketHolders(url, tokenAddress, viewer) {
         UNION ALL
         SELECT from_address AS wallet,-amount AS delta FROM asset_transfers
           WHERE chain_id=$1 AND token_address=$2 AND orphaned=false AND ($3::numeric IS NULL OR block_number<=$3)
-      ) movements WHERE wallet<>'0x0000000000000000000000000000000000000000' GROUP BY wallet
+      ) movements WHERE wallet<>'${zeroAddress}' GROUP BY wallet HAVING SUM(delta)>0
+    ), exclusions AS (
+      SELECT '${burnAddress}' AS address,'Burn address' AS reason
+      UNION ALL
+      SELECT pool_address,'Liquidity pool' FROM markets
+        WHERE chain_id=$1 AND token_address=$2 AND orphaned=false AND pool_address IS NOT NULL
+      UNION ALL
+      SELECT launchpad_address,'Launchpad' FROM markets
+        WHERE chain_id=$1 AND token_address=$2 AND orphaned=false
+      UNION ALL
+      SELECT address,CASE role
+        WHEN 'pool' THEN 'Liquidity pool'
+        WHEN 'launchpad' THEN 'Launchpad'
+        WHEN 'treasury' THEN 'Protocol treasury'
+        WHEN 'buybackTreasury' THEN 'Buyback treasury'
+        WHEN 'escrow' THEN 'Fee escrow'
+        WHEN 'locker' THEN 'LP locker'
+        ELSE label
+      END FROM protocol_accounts WHERE chain_id=$1 AND is_user_attributable=false
+    ), excluded AS (
+      SELECT b.wallet AS address,b.balance,
+        STRING_AGG(DISTINCT e.reason,' / ' ORDER BY e.reason) AS reason
+      FROM balances b JOIN exclusions e ON e.address=b.wallet
+      GROUP BY b.wallet,b.balance
     ), eligible AS (
-      SELECT wallet,balance FROM balances b WHERE balance>0 AND NOT EXISTS (
-        SELECT 1 FROM protocol_accounts pa WHERE pa.chain_id=$1 AND pa.address=b.wallet AND pa.is_user_attributable=false
-      )
-    ) SELECT wallet AS address,balance,(wallet=ANY($5::text[])) AS is_followed,
-      SUM(balance) OVER () AS eligible_supply,
-      COUNT(*) FILTER (WHERE wallet=ANY($5::text[])) OVER () AS followed_count
-    FROM eligible ORDER BY balance DESC,wallet ASC LIMIT $4`,
+      SELECT wallet,balance FROM balances b
+        WHERE NOT EXISTS (SELECT 1 FROM excluded e WHERE e.address=b.wallet)
+    ), ranked AS (
+      SELECT wallet,balance,(wallet=ANY($5::text[])) AS is_followed
+      FROM eligible ORDER BY balance DESC,wallet ASC LIMIT $4
+    ) SELECT
+      (SELECT COALESCE(SUM(balance),0) FROM eligible) AS eligible_supply,
+      (SELECT COUNT(*) FROM eligible WHERE wallet=ANY($5::text[])) AS followed_count,
+      (SELECT COALESCE(JSONB_AGG(JSONB_BUILD_OBJECT('address',wallet,'balance',balance::text,
+        'isFollowed',is_followed) ORDER BY balance DESC,wallet ASC),'[]'::jsonb) FROM ranked) AS items,
+      (SELECT COALESCE(JSONB_AGG(JSONB_BUILD_OBJECT('address',address,'balance',balance::text,
+        'reason',reason) ORDER BY balance DESC,address ASC),'[]'::jsonb) FROM excluded) AS excluded_holders`,
     [config.chainId, tokenAddress, atBlock, limit, followed],
   );
+  const row = result.rows[0];
   return {
     atBlock,
-    eligibleSupply: String(result.rows[0]?.eligible_supply || 0),
-    followedHolderCount: Number(result.rows[0]?.followed_count || 0),
-    items: result.rows.map((row) => ({
-      address: row.address,
-      balance: String(row.balance),
-      isFollowed: Boolean(row.is_followed),
-    })),
+    eligibleSupply: String(row.eligible_supply),
+    followedHolderCount: Number(row.followed_count),
+    items: row.items,
+    excludedHolders: row.excluded_holders,
   };
 }

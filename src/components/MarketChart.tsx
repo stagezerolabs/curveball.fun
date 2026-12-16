@@ -12,7 +12,8 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 import { usePublicClient } from "wagmi";
 import { MarketActivity } from "./MarketActivity";
-import { useEthUsdRate } from "./UsdAmount";
+import { formatCompactUsd, useEthUsdRate } from "./UsdAmount";
+import { formatEthAmount } from "../lib/format.js";
 import { curveLaunchpadAbi } from "../sdk/contracts";
 import { activeChainId, activeDeploymentBlock } from "../lib/web3";
 import {
@@ -36,6 +37,7 @@ import {
 import {
   candlePriceChange,
   fetchMarketCandles,
+  fetchMarketFdvCandles,
   fetchMarketTrades,
 } from "../markets/api";
 import { socialApiBaseUrl } from "../social/api";
@@ -229,6 +231,14 @@ export function MarketChart({
     staleTime: 8_000,
     refetchInterval: 10_000,
   });
+  const historicalFdv = useQuery({
+    queryKey: ["markets", "fdv-candles", token.address, interval],
+    queryFn: ({ signal }) => fetchMarketFdvCandles(token, interval, signal),
+    enabled: backendEnabled,
+    staleTime: 45_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
   const backendTrades = useQuery({
     queryKey: ["markets", "trades", token.address],
     queryFn: ({ signal }) => fetchMarketTrades(token.address, signal),
@@ -244,7 +254,11 @@ export function MarketChart({
     () => buildCandles(marketCapPoints, interval),
     [marketCapPoints, interval],
   );
-  const candles = backendEnabled ? (backendCandles.data ?? []) : rpcCandles;
+  const historicalCandles = historicalFdv.data;
+  const showingUsd = Boolean(historicalCandles?.length);
+  const candles = backendEnabled
+    ? ((showingUsd ? historicalCandles : undefined) ?? backendCandles.data ?? [])
+    : rpcCandles;
   const trades = backendEnabled ? (backendTrades.data?.items ?? []) : rpcTrades;
   const loading = backendEnabled
     ? backendCandles.isPending || backendTrades.isPending
@@ -346,7 +360,7 @@ export function MarketChart({
     };
   }, []);
 
-  const previousIntervalRef = useRef(interval);
+  const previousChart = useRef({ interval, showingUsd });
   useEffect(() => {
     const chart = chartInstanceRef.current;
     if (!chart || !candles.length) return undefined;
@@ -364,34 +378,43 @@ export function MarketChart({
         usdPerEth,
         chartStyle,
         token.quoteSymbol,
+        backendEnabled ? (showingUsd ? "usd" : "quote") : undefined,
       ),
       { replaceMerge: ["series"] },
     );
     // Don't yank the market cap readout back to the latest candle while the user is
     // examining an earlier bar; a fresh poll shouldn't disturb an active hover.
     // Switching interval rebuilds the view, so reset then.
-    if (!hoveringRef.current || previousIntervalRef.current !== interval) {
-      previousIntervalRef.current = interval;
+    if (!hoveringRef.current ||
+      previousChart.current.interval !== interval ||
+      previousChart.current.showingUsd !== showingUsd) {
+      previousChart.current = { interval, showingUsd };
       setHover(candles[candles.length - 1]);
     }
     return undefined;
-  }, [candles, interval, chartStyle, themeVersion, usdPerEth, token.quoteSymbol]);
+  }, [candles, interval, chartStyle, themeVersion, usdPerEth, token.quoteSymbol, backendEnabled, showingUsd]);
 
   return (
     <>
       <section
         className="market-chart-panel"
-        aria-label={`${token.symbol} market cap chart`}
+        aria-label={`${token.symbol} FDV chart`}
       >
         <header className="market-chart-head">
           <dl
             className="market-chart-ohlc"
-            aria-label="Market cap and volume"
+            aria-label="FDV and volume"
           >
             <div>
-              <dt>Mcap</dt>
+              <dt>FDV</dt>
               <dd>
-                <QuoteAmount symbol={token.quoteSymbol} value={hover?.close} compact />
+                {showingUsd ? (
+                  hover ? formatCompactUsd(hover.close) : "—"
+                ) : backendEnabled && token.quoteSymbol !== "USDC.e" ? (
+                  hover ? `${formatEthAmount(hover.close)} ${token.quoteSymbol ?? "WETH"}` : "—"
+                ) : (
+                  <QuoteAmount symbol={token.quoteSymbol} value={hover?.close} compact />
+                )}
               </dd>
             </div>
             <div>
