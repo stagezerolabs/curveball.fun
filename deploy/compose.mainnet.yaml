@@ -17,7 +17,9 @@ services:
   api:
     container_name: curveball-mainnet-api
     environment:
-      SOCKET_MODE: public
+      SOCKET_MODE: ${SOCKET_MODE:-public}
+      SOCKET_API_KEY: ${SOCKET_API_KEY:-}
+      SOCKET_AFFILIATE_ID: ${SOCKET_AFFILIATE_ID:-}
     # Only the uniquely named API edge joins the shared proxy network.
     networks: !override
       app:

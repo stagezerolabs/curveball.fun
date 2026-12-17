@@ -326,6 +326,19 @@ test("buy progress follows each wallet prompt and its network confirmation, appr
   expect(result.wrappedAmount).toBe(100n);
 });
 
+test("a funded purchase rejects a market quote below the reviewed minimum before sending", async () => {
+  let sent = false;
+  const actions = {
+    getAccount: () => ({ address: wallet, chainId: RISE_TESTNET_CHAIN_ID }),
+    getBalance: async () => ({ value: 10n ** 18n }),
+    readContract: reads({ balanceOf: 100n, allowance: 100n, previewBuyFor: { tokensOut: 50n, spent: 100n, curveQuote: 99n, fee: 1n, tax: 0n } }),
+    writeContract: async () => { sent = true; return hash; },
+  } as unknown as WagmiActions;
+  const sdk = createCurveballSdk({} as Config, deployment, actions);
+  await expect(sdk.trade("buy", token, 100n, undefined, 100n)).rejects.toThrow("market price moved");
+  expect(sent).toBe(false);
+});
+
 test("sell all for ETH approves the full balance, sells, then unwraps only the sale proceeds", async () => {
   const balance = 123n;
   const net = 45n;

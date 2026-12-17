@@ -1,11 +1,12 @@
 import { Select } from "@base-ui/react/select";
-import { formatEther } from "viem";
-import type { BridgeRoute } from "../bridge/model";
+import { formatUnits } from "viem";
+import { assetSymbol, type BridgeRoute } from "../bridge/model";
 import "./bridge-route-select.css";
 
 function RouteSummary({ route }: { route: BridgeRoute }) {
-  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 }).format(
-    Number(formatEther(BigInt(route.outputAmount))),
+  const outputAsset = route.outputAsset ?? route.asset;
+  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: outputAsset === "USDC" ? 6 : 8 }).format(
+    Number(formatUnits(BigInt(route.outputAmount), outputAsset === "USDC" ? 6 : 18)),
   );
   return (
     <span className="bridge-route-copy">
@@ -13,7 +14,7 @@ function RouteSummary({ route }: { route: BridgeRoute }) {
         <span>{route.provider}</span>
         {route.suggested && <span className="bridge-route-badge">Suggested</span>}
       </span>
-      <span className="bridge-route-amount">{amount} ETH</span>
+      <span className="bridge-route-amount">{amount} {assetSymbol(outputAsset, route.destinationChainId)}</span>
     </span>
   );
 }

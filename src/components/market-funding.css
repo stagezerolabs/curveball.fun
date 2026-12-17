@@ -1,0 +1,459 @@
+.market-payment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 18px;
+}
+.market-payment-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.market-payment-trigger {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.market-payment-trigger .bridge-token-art > img {
+  width: 27px;
+  height: 27px;
+}
+.market-payment-trigger .bridge-network-mark {
+  width: 13px;
+  height: 13px;
+}
+.market-payment-trigger .bridge-asset-copy {
+  align-items: flex-start;
+}
+.market-payment-trigger .bridge-asset-copy strong {
+  font-size: 13px;
+}
+.market-payment-trigger .bridge-asset-copy > span {
+  font-size: 10px;
+}
+.market-payment-trigger .bridge-asset {
+  gap: 9px;
+}
+.market-payment-chevron {
+  color: var(--muted);
+  font-size: 17px;
+}
+.market-payment-positioner {
+  z-index: 150;
+  max-width: calc(100vw - 24px);
+}
+.market-payment-menu {
+  width: 330px;
+  max-width: calc(100vw - 24px);
+  max-height: min(560px, 75dvh);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 8px;
+  box-shadow: 0 18px 65px #0003;
+}
+.market-payment-menu::-webkit-scrollbar {
+  display: none;
+}
+.market-payment-menu-heading {
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.market-payment-menu-heading span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.market-payment-group {
+  padding: 14px 10px 6px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.market-payment-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  outline: none;
+  cursor: pointer;
+}
+.market-payment-option[data-highlighted] {
+  background: var(--raise);
+}
+.market-payment-option[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+.market-payment-option .bridge-asset-copy strong {
+  font-size: 13px;
+}
+.market-payment-option .bridge-asset-copy > span {
+  font-size: 10px;
+}
+.market-payment-option .bridge-token-art > img {
+  width: 26px;
+  height: 26px;
+}
+.market-payment-option .bridge-network-mark {
+  width: 13px;
+  height: 13px;
+}
+.market-payment-option .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.market-payment-balance {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.market-funding-flow {
+  min-width: 0;
+}
+.market-funding-source-balance {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.market-funding-preview {
+  padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.market-funding-preview > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.market-funding-preview strong {
+  font-size: 23px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.market-funding-preview small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.market-funding-path {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 10px;
+  margin: 17px 0;
+  flex-wrap: wrap;
+}
+.market-funding-path > span:last-child {
+  color: var(--ink);
+}
+.market-funding-note,
+.market-funding-error {
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 16px 0;
+  color: var(--muted);
+}
+.market-funding-error {
+  color: var(--red, #bd4a45);
+  overflow-wrap: anywhere;
+}
+.market-funding-secondary {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 12px;
+  display: block;
+  width: 100%;
+}
+.market-funding-secondary:hover {
+  color: var(--ink);
+}
+.market-funding-inline {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.market-funding-brand {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 18px;
+}
+.market-funding-brand img {
+  width: 67px;
+  height: auto;
+}
+.market-funding-brand .bridge-brand-dark {
+  display: none;
+}
+html[data-theme="dark"] .market-funding-brand .bridge-brand-dark {
+  display: inline;
+}
+html[data-theme="dark"] .market-funding-brand .bridge-brand-light {
+  display: none;
+}
+.market-funding-review-pay {
+  margin: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.market-funding-review-pay small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.market-funding-review-pay strong {
+  font-size: 25px;
+  font-weight: 500;
+}
+.market-funding-review .bridge-route-trigger {
+  width: 100%;
+}
+.market-funding-review-details {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0;
+  font-size: 12px;
+}
+.market-funding-review-details > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.market-funding-review-details dt {
+  color: var(--muted);
+}
+.market-funding-review-details dd {
+  text-align: right;
+  margin: 0;
+}
+.market-funding-review .trade-submit {
+  width: 100%;
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--ink);
+  color: var(--panel);
+  border: 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.market-funding-review .trade-submit:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.market-funding-review .bridge-modal-header > button,
+.bridge-modal-header > button {
+  border: 0;
+  background: var(--raise);
+  color: var(--muted);
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+.market-funding-steps {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 26px;
+  gap: 16px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.market-funding-steps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.market-funding-steps li > span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.market-funding-steps .active,
+.market-funding-steps .done {
+  color: var(--ink);
+}
+.market-funding-steps .active > span,
+.market-funding-steps .done > span {
+  background: var(--lime, #c7ef73);
+  color: #193111;
+  border-color: transparent;
+}
+.market-funding-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 18px 0 24px;
+}
+.market-funding-progress strong {
+  font-size: 17px;
+  font-weight: 500;
+}
+.market-funding-progress p {
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.market-funding-progress small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.market-funding-orbit {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  margin-bottom: 22px;
+  animation: funding-spin 1.5s linear infinite;
+}
+.market-funding-orbit.arrived {
+  animation: none;
+  border-color: var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--lime-ink);
+  font-size: 19px;
+  background: var(--raise);
+}
+.market-funding-explorer {
+  font-size: 11px;
+  color: var(--muted);
+  display: block;
+  text-align: center;
+  margin: 12px 0;
+}
+.market-funding-gas,
+.market-funded-purchase {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+  margin: 16px 0;
+}
+.market-funding-gas strong,
+.market-funded-purchase strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.market-funding-gas p,
+.market-funded-purchase p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.market-funding-gas button,
+.market-funded-purchase button {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--lime-ink);
+  cursor: pointer;
+  font-size: 11px;
+  text-decoration: underline;
+}
+.market-funded-purchase a {
+  display: block;
+  font-size: 11px;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+.funding-activity {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-top: 16px;
+  font-size: 12px;
+}
+.funding-activity > span:nth-child(2) {
+  flex: 1;
+}
+.funding-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lime-ink);
+  flex-shrink: 0;
+}
+.funding-activity button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+.market-funding-status p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.market-funding-status code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.market-funding-status a {
+  display: block;
+  font-size: 12px;
+  margin: 14px 0;
+  color: var(--ink);
+}
+@keyframes funding-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .market-funding-orbit {
+    animation: none;
+  }
+}
+@media (max-width: 480px) {
+  .funding-activity {
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .market-payment-menu {
+    max-height: 65dvh;
+  }
+}

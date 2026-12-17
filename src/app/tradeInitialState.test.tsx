@@ -34,3 +34,21 @@ test("switching between buy and sell clears the amount", () => {
   expect(sideChangeUpdate({ side: "buy", amount: "0.5" }, "sell").amount).toBe("0");
   expect(sideChangeUpdate({ side: "buy", amount: "0.5" }, "buy").amount).toBe("0.5");
 });
+
+test("selecting the same amount keeps the reviewed quote usable", () => {
+  const previous = useStore.getState();
+  const previousStorage = useStore.persist.getOptions().storage;
+  useStore.persist.setOptions({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+  try {
+    useStore.setState({ amount: "0.009", quotePreview: 100n, quoteContext: "reviewed", quoting: false });
+    useStore.getState().setAmount("0.009");
+    expect(useStore.getState().quotePreview).toBe(100n);
+    expect(useStore.getState().quoteContext).toBe("reviewed");
+    useStore.getState().setAmount("0.008");
+    expect(useStore.getState().quotePreview).toBeNull();
+    expect(useStore.getState().quoteContext).toBeNull();
+  } finally {
+    useStore.setState(previous);
+    useStore.persist.setOptions({ storage: previousStorage });
+  }
+});

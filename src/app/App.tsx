@@ -9,15 +9,14 @@ import { useRouter } from "./useRouter.js";
 import { useSocialStream } from "../social/useNotifications";
 import { isAdminAddress } from "../lib/adminAccess";
 import { applyTheme, readStoredTheme, type Theme } from "../lib/theme";
+import { MarketFundingProvider } from "../bridge/MarketFundingProvider";
+import { MarketFundingActivity } from "../components/MarketFundingStatus";
+import "../components/market-funding.css";
+import "../pages/bridge.css";
 
 // Route-level code splitting: the launchpad SDK, wagmi reads, echarts, and the
 // social API are heavy; loading them only when their route is visited keeps the
 // first meaningful paint (landing + shell) lean for repeated visitors.
-const BridgePage = lazy(() =>
-  import("../pages/BridgePage").then((module) => ({
-    default: module.BridgePage,
-  })),
-);
 const MarketsPage = lazy(() =>
   import("../pages/MarketsPage").then((module) => ({
     default: module.MarketsPage,
@@ -105,6 +104,10 @@ function PageFallback() {
 }
 
 export function App() {
+  return <MarketFundingProvider><AppContent /></MarketFundingProvider>;
+}
+
+function AppContent() {
   const { navigate, route } = useRouter();
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const { address } = useAccount();
@@ -114,6 +117,9 @@ export function App() {
   useSocialStream();
 
   useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    if (route.id === "bridge") navigate("markets");
+  }, [navigate, route.id]);
   useEffect(() => {
     if (route.id === "admin" && adminAccessReady && !isAdmin)
       navigate("markets");
@@ -132,11 +138,7 @@ export function App() {
       );
       break;
     case "bridge":
-      page = (
-        <Suspense fallback={<PageFallback />}>
-          <BridgePage />
-        </Suspense>
-      );
+      page = <PageFallback />;
       break;
     case "stats":
       page = (
@@ -257,6 +259,7 @@ export function App() {
           <MarketTapeMarkets navigate={navigate} />
         </Suspense>
       )}
+      <MarketFundingActivity navigate={navigate} marketAddress={route.id === "market" ? route.params.address : undefined} />
       {page}
       {(isLanding || isDocs) && (
         <LandingFooter navigate={navigate} theme={theme} />

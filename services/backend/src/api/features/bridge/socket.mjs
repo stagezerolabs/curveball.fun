@@ -81,29 +81,37 @@ function validUsdcCalldata(data, request, quoteId) {
 }
 
 export function parseQuoteRequest(body) {
+  const sameChainSwap = body?.sourceChainId === 4153 &&
+    body.destinationChainId === 4153 &&
+    (body.asset === "ETH" || body.asset === "USDC") &&
+    (body.outputAsset === "ETH" || body.outputAsset === "USDC") &&
+    body.asset !== body.outputAsset;
   if (
     !body ||
     !SOURCE_CHAINS.includes(body.sourceChainId) ||
-    body.destinationChainId !== destinationFor(body.sourceChainId) ||
+    (!sameChainSwap && body.destinationChainId !== destinationFor(body.sourceChainId)) ||
     !address(body.address) ||
     !positive(body.amount) ||
-    (body.asset !== undefined && body.asset !== "ETH" && body.asset !== "USDC")
+    (body.asset !== undefined && body.asset !== "ETH" && body.asset !== "USDC") ||
+    (body.outputAsset !== undefined && body.outputAsset !== "ETH" && body.outputAsset !== "USDC")
   )
     throw fail(
       "Choose a supported bridge direction, asset, wallet, and positive amount.",
     );
-  // Slippage is fixed to 0.5% for this native ETH funding flow.
+  // Slippage is fixed to 0.5% for ETH and USDC bridge quotes.
   return {
     sourceChainId: body.sourceChainId,
     destinationChainId: body.destinationChainId,
     address: body.address.toLowerCase(),
     amount: body.amount,
     asset: body.asset || "ETH",
+    outputAsset: body.outputAsset || body.asset || "ETH",
   };
 }
 
 export function normalizeQuote(payload, request, now = Date.now()) {
   const asset = request.asset || "ETH";
+  const outputAsset = request.outputAsset || asset;
   const data = payload?.success === true ? payload.result : null;
   if (
     !data ||
@@ -137,7 +145,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       typeof tx.data !== "string" ||
       !/^0x(?:[0-9a-fA-F]{2}){4,100000}$/.test(tx.data) ||
       tx.value !== (asset === "USDC" ? "0" : request.amount) ||
-      !tokenMatches(route.output?.token, request.destinationChainId, asset) ||
+      !tokenMatches(route.output?.token, request.destinationChainId, outputAsset) ||
       !positive(route.output.amount) ||
       !positive(route.output.minAmountOut) ||
       BigInt(route.output.minAmountOut) > BigInt(route.output.amount) ||
@@ -171,7 +179,8 @@ export function normalizeQuote(payload, request, now = Date.now()) {
         fee.feeToken.symbol.length > 24)
     )
       continue;
-    const provider = route.routeDetails?.bridgeDetails?.protocol;
+    const provider = route.routeDetails?.bridgeDetails?.protocol ??
+      (request.sourceChainId === request.destinationChainId ? route.routeDetails?.dexDetails?.protocol : undefined);
     if (
       typeof provider?.displayName !== "string" ||
       provider.displayName.length > 80
@@ -185,6 +194,7 @@ export function normalizeQuote(payload, request, now = Date.now()) {
       address: request.address,
       inputAmount: request.amount,
       asset,
+      outputAsset,
       outputAmount: route.output.amount,
       minAmountOut: route.output.minAmountOut,
       provider: provider.displayName,
@@ -218,7 +228,8 @@ export function normalizeStatus(payload, quoteId) {
     !data ||
     !same(data.quoteId, quoteId) ||
     !SOURCE_CHAINS.includes(data.origin?.chainId) ||
-    data.destination?.chainId !== destinationFor(data.origin?.chainId) ||
+    (data.destination?.chainId !== destinationFor(data.origin?.chainId) &&
+      !(data.origin?.chainId === 4153 && data.destination?.chainId === 4153)) ||
     !address(data.origin?.userAddress) ||
     !same(data.destination?.receiverAddress, data.origin.userAddress)
   )
@@ -278,6 +289,7 @@ export function createBridgeService({
     const url = new URL(`/v3/swap/${path}`, root);
     url.search = new URLSearchParams(params).toString();
     let response;
+    let rateLimitError;
     try {
       response = await fetchImpl(url, {
         headers: {
@@ -294,6 +306,24 @@ export function createBridgeService({
         status: response.status,
         requestId: response.headers.get("server-req-id"),
       });
+      if (response.status === 429) {
+        const rawRetryAfter = response.headers.get("retry-after");
+        const retryAfter = /^\d+$/.test(rawRetryAfter || "")
+          ? Math.min(Number(rawRetryAfter), 3600)
+          : undefined;
+        const endpoint = mode === "public" ? "public bridge endpoint" : "bridge API";
+        const minutes = Math.ceil(retryAfter / 60);
+        rateLimitError = Object.assign(
+          fail(
+            retryAfter
+              ? `Bungee's ${endpoint} is rate limited. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
+              : `Bungee's ${endpoint} is rate limited. Try again later.`,
+            429,
+          ),
+          retryAfter ? { retryAfter } : {},
+        );
+        throw rateLimitError;
+      }
       if (!response.ok) throw new Error("Upstream rejected request");
       // Bound both declared and streamed response sizes.
       if (Number(response.headers.get("content-length")) > 1024 * 1024)
@@ -316,7 +346,8 @@ export function createBridgeService({
         reader.releaseLock();
       }
       return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
+    } catch (error) {
+      if (error === rateLimitError) throw error;
       throw fail(
         "Socket is unavailable right now. Please try again shortly.",
         502,
@@ -339,7 +370,7 @@ export function createBridgeService({
         originChainId: String(request.sourceChainId),
         destinationChainId: String(request.destinationChainId),
         inputToken: request.asset === "USDC" ? USDC_TOKENS[request.sourceChainId] : NATIVE_TOKEN,
-        outputToken: request.asset === "USDC" ? USDC_TOKENS[request.destinationChainId] : NATIVE_TOKEN,
+        outputToken: request.outputAsset === "USDC" ? USDC_TOKENS[request.destinationChainId] : NATIVE_TOKEN,
         inputAmount: request.amount,
         userAddress: request.address,
         receiverAddress: request.address,

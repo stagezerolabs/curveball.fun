@@ -1,5 +1,4 @@
 import { parseEther } from "viem";
-import { routeHref } from "../app/routeTree";
 import { NATIVE_GAS_RESERVE } from "../sdk/sdk";
 
 export type BuyFundingState = Readonly<{
@@ -33,20 +32,20 @@ export function TradeFundingStatus({
   amount: input,
   wethBalance,
   nativeBalance,
-  showBridge = false,
+  onFund,
 }: {
   amount: string;
   wethBalance?: bigint;
   nativeBalance?: bigint;
-  showBridge?: boolean;
+  onFund?: () => void;
 }) {
   const funding = getBuyFundingState(input, wethBalance, nativeBalance);
   if (funding?.needsWrap && !funding.canFund) {
     return (
       <p className="trade-hint warn" role="alert">
         Not enough ETH to cover this buy and network fees.
-        {showBridge && (
-          <> <a href={routeHref("bridge")}>Bridge ETH to RISE</a></>
+        {onFund && (
+          <> <button className="market-funding-inline" type="button" onClick={onFund}>Use funds on another network</button></>
         )}
       </p>
     );

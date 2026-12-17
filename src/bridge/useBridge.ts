@@ -11,6 +11,7 @@ import {
 } from "@wagmi/core";
 import { erc20Abi } from "viem";
 import { estimateTotalFee } from "viem/op-stack";
+import { NATIVE_GAS_RESERVE } from "../sdk/sdk";
 import { activeChainId, wagmiConfig } from "../lib/web3";
 import { fetchBridgeConfig, fetchRoutes, fetchTransferStatus } from "./api";
 import {
@@ -32,7 +33,7 @@ import {
 } from "./storage";
 
 type Submission = { kind: "idle" } | { kind: "signing"; quoteId: string };
-export function useBridge() {
+export function useBridge(options: { destinationChainId?: 4153 } = {}) {
   const { address, connector } = useAccount();
   const queryClient = useQueryClient();
   const config = useQuery({
@@ -42,6 +43,7 @@ export function useBridge() {
   });
   const [source, setSource] = useState<SourceChainId>(8453);
   const [asset, setAsset] = useState<BridgeAsset>("ETH");
+  const [outputAsset, setOutputAsset] = useState<BridgeAsset | undefined>();
   const [amount, setAmount] = useState("");
   const [routes, setRoutes] = useState<BridgeRoute[]>([]);
   const [selected, setSelected] = useState("");
@@ -119,7 +121,7 @@ export function useBridge() {
     setRoutes([]);
     setSelected("");
     setError("");
-  }, [address, source, asset, amount]);
+  }, [address, source, asset, outputAsset, amount]);
   useEffect(() => () => requestRef.current?.abort(), []);
   const route = routes.find((item) => item.quoteId === selected) ?? routes[0];
   const busy = submission.kind === "signing";
@@ -139,7 +141,7 @@ export function useBridge() {
     setRoutes([]);
     try {
       const result = await fetchRoutes(
-        { sourceChainId: source, destinationChainId: destinationFor(source), address, amount: value.toString(), asset },
+        { sourceChainId: source, destinationChainId: options.destinationChainId ?? destinationFor(source), address, amount: value.toString(), asset, outputAsset },
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -160,7 +162,7 @@ export function useBridge() {
       if (!controller.signal.aborted) setQuoting(false);
     }
   }
-  async function submit() {
+  async function submit(onPrepared?: (route: BridgeRoute) => void) {
     if (
       !route ||
       !address ||
@@ -224,13 +226,15 @@ export function useBridge() {
                 account: sender,
               };
               const balance = await client.getBalance({ address: sender });
-              const estimateBridgeFee = () =>
-                selectedRoute.sourceChainId === 8453
+              const estimateBridgeFee = async () => {
+                const fee = await (selectedRoute.sourceChainId === 8453
                   ? estimateTotalFee(client, transaction)
                   : Promise.all([
                       client.estimateGas(transaction),
                       client.getGasPrice(),
-                    ]).then(([gas, price]) => gas * price);
+                    ]).then(([gas, price]) => gas * price));
+                return fee + (selectedRoute.sourceChainId === options.destinationChainId && selectedRoute.outputAsset === "USDC" ? NATIVE_GAS_RESERVE : 0n);
+              };
               if (selectedRoute.asset === "ETH" || !selectedRoute.approval)
                 return { balance, fee: await estimateBridgeFee() };
               const token = usdcTokens[selectedRoute.sourceChainId];
@@ -276,6 +280,7 @@ export function useBridge() {
               setBusyStep("USDC approved. Preparing bridge…");
             },
             persist: (transfer) => {
+              if (!prepared) onPrepared?.(route);
               saveTransfer(transfer);
               prepared = true;
             },
@@ -349,6 +354,8 @@ export function useBridge() {
     setSource,
     asset,
     setAsset,
+    outputAsset,
+    setOutputAsset,
     amount,
     setAmount,
     routes,
@@ -358,6 +365,7 @@ export function useBridge() {
     busy,
     busyStep,
     error: saved.error || error,
+    recoveryError: saved.error,
     config,
     enabled,
     pending,

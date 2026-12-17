@@ -370,6 +370,7 @@ export const useStore = create(
       launchProgress: null,
 
       setAmount: (amount) => {
+        if (amount === get().amount) return;
         quoteRequestId += 1;
         set({
           amount,
@@ -717,7 +718,7 @@ export const useStore = create(
         }
       },
 
-      trade: async (side, token) => {
+      trade: async (side, token, lifecycle = {}) => {
         const {
           amount,
           quotePreview,
@@ -738,9 +739,14 @@ export const useStore = create(
 
           const input = parsePaymentAmount(amount, side === "buy" && isUsdcFactory(token.factory) ? 6 : 18);
           const venue = tradeVenueForMarket(token);
+          if (lifecycle.requireDisplayedQuote && (quotePreview === null || quoteContext !== tradeQuoteKey(token, side, amount)))
+            throw Error("Wait for a fresh purchase quote before confirming.");
           if (venue === "pool-pending")
             throw Error("This market's Icarus pool is not available yet.");
-          const onProgress = (phase) => set({ tradeProgress: { side, phase } });
+          const onProgress = (phase, hash) => {
+            lifecycle.onProgress?.(phase, hash);
+            set({ tradeProgress: { side, phase } });
+          };
           const sdk = sdkForMarket(token.factory);
           let result;
           if (venue === "pool") {
@@ -760,9 +766,10 @@ export const useStore = create(
               quotePreview,
             );
           } else {
-            result = await sdk.trade(side, token.address, input, onProgress);
+            result = await sdk.trade(side, token.address, input, onProgress, lifecycle.requireDisplayedQuote ? quotePreview : undefined);
           }
 
+          lifecycle.onConfirmed?.(result);
           quoteRequestId += 1;
           set((state) =>
             confirmedTradeStateUpdate(
@@ -774,6 +781,7 @@ export const useStore = create(
           );
           if (venue === "pool") void get().fetchQuote(token);
         } catch (error) {
+          lifecycle.onError?.(error);
           handleActionError(error);
         } finally {
           endAction();

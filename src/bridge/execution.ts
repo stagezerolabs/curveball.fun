@@ -76,6 +76,7 @@ export async function executeTransfer(
   const transfer: PendingTransfer = {
     version: 2,
     asset: route.asset,
+    ...(route.outputAsset ? { outputAsset: route.outputAsset } : {}),
     quoteId: route.quoteId,
     address: route.address,
     sourceChainId: route.sourceChainId,

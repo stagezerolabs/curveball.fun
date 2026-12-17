@@ -190,3 +190,61 @@ The pay and receive panels sit in the center of the available page space. The pa
 A successful quote opens the review dialog. The dialog contains amounts, source and destination networks, route selection, minimum output, fees, gas estimates, expiry, and confirmation. Pending transfers have a compact status control that opens a separate progress dialog. General explanations are available through **Bridge details**.
 
 The footer uses the official Bungee wordmark, copied unchanged from Bungee's [dark-background asset](https://www.bungee.exchange/assets/bungee-logo-without-tag-Y1Qz_-R6.svg) and [light-background asset](https://www.bungee.exchange/assets/bungee-logo-without-tag-light-D0TcP8f8.svg). These files are stored in `public/bungee-wordmark.svg` and `public/bungee-wordmark-light.svg`.
+
+## December 17 restoration
+
+Restored the in-app Bungee page from `67e9a7f`, removed the RISE portal redirect
+and its handoff styles, and added Bridge to the desktop and mobile navigation.
+The retained backend supports ETH and USDC from Base, Arbitrum, and Ethereum to
+RISE, and from RISE to Ethereum. RISE USDC is displayed as USDC.e. Actual route
+availability depends on the provider, asset, and amount.
+
+Dedicated Swap V3 access still uses `https://dedicated-backend.socket.tech` with
+`x-api-key` and `affiliate` headers, as confirmed in the current
+[Socket access documentation](https://docs.socket.tech/integrate/get-api-access).
+Configure the ignored root `.env` with `SOCKET_MODE=dedicated`,
+`SOCKET_API_KEY`, and `SOCKET_AFFILIATE_ID`. These values are already passed to
+the backend at runtime by Compose. Both credentials are required; incomplete
+dedicated configuration disables bridging. Keys are excluded from image build
+contexts and are never returned by the bridge configuration endpoint.
+
+After updating credentials, run `make docker-mainnet-rebuild` for the local
+stack. The review URL is `http://localhost:5173/bridge`. Check
+`http://localhost:5173/v1/bridge/config` for `enabled: true` and `mode: dedicated`.
+Use `bun scripts/check-bridge-routes.mjs` for read-only live quote verification;
+the script never signs or broadcasts a transaction.
+
+The browser check now matches the restored asset labels and includes destination
+chain IDs in recovery requests and responses. Run it with
+`BRIDGE_PREVIEW_URL=http://localhost:5173 node scripts/check-bridge-browser.mjs`.
+Set `PLAYWRIGHT_MODULE` if Playwright is installed outside the repository. The
+default uses live backend quotes and a synthetic wallet that rejects sends.
+Set `BRIDGE_MOCK_QUOTES=1` to use synthetic quotes and configuration while API
+credentials are unavailable. This mode verifies the interface and recovery
+behavior, not provider access or destination settlement.
+
+December 17 checks: TypeScript passed; the frontend suite passed 257 tests before
+the USDC route-label correction; the final targeted run passed 67 tests covering
+bridge execution, provider boundaries, and ETH/USDC route display. The rebuilt
+local Docker stack passed its frontend production build. Live public-endpoint
+quotes returned eligible routes for Base and Arbitrum at 0.001 and 0.01 ETH.
+The browser check passed with live quotes on desktop and mobile, two rejected
+synthetic wallet sends, recovery after reload, a status outage, refund handling,
+completion and dismissal, and the trading network guard. No transactions were
+broadcast and no page errors were reported. Dedicated credentials and funded
+settlement are still unverified. Nothing has been released to production.
+
+### Dedicated access verification
+
+After the credentials were added to the ignored root `.env`, recreated only the
+local API container to load them. The running backend reports `enabled: true`
+and `mode: dedicated`. Dedicated live quote requests returned eligible Kyo.ag
+routes for ETH and USDC from Ethereum, Base, and Arbitrum to RISE, and for both
+assets from RISE to Ethereum. ETH was checked at 0.01 ETH on all directions and
+also 0.001 ETH on Base and Arbitrum; USDC was checked at 10 USDC on all directions.
+
+The complete browser check also passed against the dedicated backend with live
+Base and Arbitrum quotes, desktop and mobile layouts, rejected synthetic wallet
+sends, recovery and status handling, and the trading network guard. It reported
+zero page errors and zero broadcast transactions. Dedicated API access is now
+verified locally. Funded settlement remains unverified; production is unchanged.

@@ -50,7 +50,7 @@ export type TradePhase =
   | "approveConfirming"
   | "tradeWallet"
   | "tradeConfirming";
-export type TradeProgress = (phase: TradePhase) => void;
+export type TradeProgress = (phase: TradePhase, hash?: Hash) => void;
 export type LaunchProgress = (
   phase:
     | "preparing"
@@ -782,6 +782,7 @@ export function createCurveballSdk(
     token: Address,
     input: bigint,
     onProgress?: TradeProgress,
+    displayedQuote?: bigint,
   ): Promise<ConfirmedTrade> {
     onProgress?.("preparing");
     if (input <= 0n)
@@ -797,7 +798,9 @@ export function createCurveballSdk(
       onPhase: (phase) => onProgress?.(phase),
     });
     const quotedOutput = await quoteTrade(side, tokenAddress, input);
-    const minimumOutput = applySlippage(quotedOutput, deployment.slippageBps);
+    const minimumOutput = applySlippage(displayedQuote ?? quotedOutput, deployment.slippageBps);
+    if (quotedOutput < minimumOutput)
+      throw new CurveballSdkError("The market price moved. Refresh the purchase quote.");
     if (minimumOutput <= 0n)
       throw new CurveballSdkError("Trade output is too small.");
     const deadline = createDeadline(Date.now(), deployment.deadlineSeconds);
@@ -815,7 +818,7 @@ export function createCurveballSdk(
     );
     onProgress?.("tradeWallet");
     const tradeHash = await writeWithWallet(wallet, simulation.request);
-    onProgress?.("tradeConfirming");
+    onProgress?.("tradeConfirming", tradeHash);
     const confirmed = await confirm(tradeHash);
     const event = tradeFromReceipt(
       confirmed.receipt,
@@ -941,7 +944,7 @@ export function createCurveballSdk(
     );
     onProgress?.("tradeWallet");
     const hash = await writeWithWallet(wallet, simulation.request);
-    onProgress?.("tradeConfirming");
+    onProgress?.("tradeConfirming", hash);
     const confirmed = await confirm(hash);
     return {
       ...confirmed,

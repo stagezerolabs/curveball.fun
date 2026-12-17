@@ -27,7 +27,7 @@ export function destinationFor(source: SourceChainId): DestinationChainId {
   return source === 4153 ? 1 : 4153;
 }
 export function isBridgePair(source: unknown, destination: unknown): source is SourceChainId {
-  return isSourceChainId(source) && destination === destinationFor(source);
+  return isSourceChainId(source) && (destination === destinationFor(source) || (source === 4153 && destination === 4153));
 }
 export function isSourceChainId(value: unknown): value is SourceChainId {
   return value === 8453 || value === 42161 || value === 1 || value === 4153;
@@ -60,6 +60,7 @@ export type BridgeRoute = {
   address: Address;
   inputAmount: string;
   asset: BridgeAsset;
+  outputAsset?: BridgeAsset;
   outputAmount: string;
   minAmountOut: string;
   provider: string;
@@ -84,6 +85,8 @@ export function isBridgeRoute(value: unknown): value is BridgeRoute {
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&
     (value.asset === "ETH" || value.asset === "USDC") &&
+    (value.outputAsset === undefined || value.outputAsset === "ETH" || value.outputAsset === "USDC") &&
+    (value.sourceChainId !== value.destinationChainId || (value.outputAsset !== undefined && value.outputAsset !== value.asset)) &&
     positive(value.inputAmount) &&
     positive(value.outputAmount) &&
     positive(value.minAmountOut) &&
@@ -165,6 +168,7 @@ export function isTransferStatus(value: unknown): value is TransferStatus {
 export type PendingTransfer = {
   version: 1 | 2;
   asset?: BridgeAsset;
+  outputAsset?: BridgeAsset;
   quoteId: Hex;
   address: Address;
   sourceChainId: SourceChainId;
@@ -178,6 +182,8 @@ export function isPendingTransfer(value: unknown): value is PendingTransfer {
     record(value) &&
     (value.version === 1 || value.version === 2) &&
     (value.version === 1 ? value.asset === undefined : value.asset === "ETH" || value.asset === "USDC") &&
+    (value.outputAsset === undefined || value.outputAsset === "ETH" || value.outputAsset === "USDC") &&
+    (value.sourceChainId !== value.destinationChainId || (value.outputAsset !== undefined && value.outputAsset !== value.asset)) &&
     isHash(value.quoteId) &&
     typeof value.address === "string" &&
     isAddress(value.address, { strict: false }) &&

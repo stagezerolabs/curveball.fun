@@ -48,7 +48,7 @@ export async function fetchBridgeConfig(signal: AbortSignal) {
   return { enabled: value.enabled, mode: String(value.mode) };
 }
 export async function fetchRoutes(
-  body: { sourceChainId: SourceChainId; destinationChainId: 4153 | 1; address: Address; amount: string; asset: BridgeAsset },
+  body: { sourceChainId: SourceChainId; destinationChainId: 4153 | 1; address: Address; amount: string; asset: BridgeAsset; outputAsset?: BridgeAsset },
   signal?: AbortSignal,
 ) {
   const value = await request("quote", body, signal);
@@ -66,7 +66,8 @@ export async function fetchRoutes(
         route.sourceChainId !== body.sourceChainId ||
         route.destinationChainId !== body.destinationChainId ||
         route.inputAmount !== body.amount ||
-        route.asset !== body.asset,
+        route.asset !== body.asset ||
+        (route.outputAsset ?? route.asset) !== (body.outputAsset ?? body.asset),
     )
   )
     throw new Error("The bridge quote does not match your request.");

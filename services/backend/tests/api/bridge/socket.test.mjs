@@ -34,6 +34,31 @@ function status(state = "PENDING") {
   };
 }
 describe("Socket bridge boundary", () => {
+  test("allows only explicit ETH/USDC conversions for same-chain RISE funding", () => {
+    expect(parseQuoteRequest({ ...body, sourceChainId: 4153, destinationChainId: 4153, asset: "ETH", outputAsset: "USDC" })).toMatchObject({ asset: "ETH", outputAsset: "USDC" });
+    expect(() => parseQuoteRequest({ ...body, sourceChainId: 4153, destinationChainId: 4153, asset: "ETH" })).toThrow();
+    expect(() => parseQuoteRequest({ ...body, outputAsset: "USD" })).toThrow();
+    expect(() => parseQuoteRequest({ ...body, sourceChainId: 8453, destinationChainId: 8453, asset: "ETH", outputAsset: "USDC" })).toThrow();
+  });
+  test("validates the requested output asset independently from the source asset", () => {
+    const raw = quote();
+    const output = raw.result.routes[0].output.token;
+    Object.assign(output, { address: "0xe436820ba0c69702c1d3e601d421c0ef38262739", decimals: 6, symbol: "USDC.e" });
+    expect(normalizeQuote(raw, body).routes).toEqual([]);
+    expect(normalizeQuote(raw, { ...body, outputAsset: "USDC" }).routes[0]).toMatchObject({ asset: "ETH", outputAsset: "USDC" });
+  });
+  test("normalizes a same-chain RISE conversion using its DEX provider", () => {
+    const raw = quote();
+    raw.result.originChainId = 4153;
+    raw.result.input.token.chainId = 4153;
+    const route = raw.result.routes[0];
+    route.txData.object.chainId = 4153;
+    route.gasFee.gasToken.chainId = 4153;
+    Object.assign(route.output.token, { address: "0xe436820ba0c69702c1d3e601d421c0ef38262739", decimals: 6, symbol: "USDC.e" });
+    route.routeDetails.dexDetails = { protocol: { displayName: "Kyberswap" } };
+    route.routeDetails.bridgeDetails = null;
+    expect(normalizeQuote(raw, { ...body, sourceChainId: 4153, outputAsset: "USDC" }).routes[0]).toMatchObject({ provider: "Kyberswap", outputAsset: "USDC" });
+  });
   test("rejects altered outer token and amount or inner wallet while metadata stays valid", () => {
     const request = {
       sourceChainId: 1,
@@ -207,6 +232,8 @@ describe("Socket bridge boundary", () => {
     { mode: "off", chainId: 4153 },
     { mode: "public", chainId: 11155931 },
     { mode: "dedicated", chainId: 4153 },
+    { mode: "dedicated", chainId: 4153, apiKey: "test-key" },
+    { mode: "dedicated", chainId: 4153, affiliateId: "test-affiliate" },
   ])("fails closed without configured mainnet access", async (options) => {
     const service = createBridgeService({
       ...options,
@@ -302,5 +329,37 @@ describe("Socket bridge boundary", () => {
     await expect(service.quote(body, "client")).rejects.toThrow(
       "Socket is unavailable",
     );
+  });
+  test("reports a public endpoint rate limit with its retry time", async () => {
+    const service = createBridgeService({
+      mode: "public",
+      chainId: 4153,
+      fetchImpl: async () => new Response("private provider response", {
+        status: 429,
+        headers: { "Retry-After": "2858" },
+      }),
+    });
+    await expect(service.quote(body, "client")).rejects.toMatchObject({
+      status: 429,
+      retryAfter: 2858,
+      message: "Bungee's public bridge endpoint is rate limited. Try again in about 48 minutes.",
+    });
+  });
+  test("reports dedicated endpoint rate limits without calling them public", async () => {
+    const service = createBridgeService({
+      mode: "dedicated",
+      chainId: 4153,
+      apiKey: "test-key",
+      affiliateId: "test-affiliate",
+      fetchImpl: async () => new Response("private provider response", {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      }),
+    });
+    await expect(service.quote(body, "client")).rejects.toMatchObject({
+      status: 429,
+      retryAfter: 60,
+      message: "Bungee's bridge API is rate limited. Try again in about 1 minute.",
+    });
   });
 });

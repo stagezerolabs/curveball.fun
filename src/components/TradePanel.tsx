@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import type { MouseEvent, ReactNode } from "react";
-import { formatEther, formatUnits, parseAbi } from "viem";
+import { formatEther, formatUnits, parseAbi, type Hex } from "viem";
+import { getAccount } from "@wagmi/core";
 import { useBalance, useReadContract } from "wagmi";
 import { curveLaunchpadAbi, erc20Abi } from "../sdk/contracts";
 import {
@@ -9,6 +10,7 @@ import {
   activeSwapAdapterAddress,
   usdcSwapAdapterAddress,
   launchpadAddress,
+  wagmiConfig,
 } from "../lib/web3";
 import { factoryForToken, isUsdcFactory } from "../lib/marketFactories";
 import {
@@ -21,6 +23,14 @@ import { useStore } from "../app/useStore.js";
 import { formatPercent, formatTradeAmount } from "../lib/format.js";
 import { getBuyFundingState, TradeFundingStatus } from "./TradeFundingStatus";
 import { NATIVE_GAS_RESERVE } from "../sdk/sdk";
+import { useMarketFunding } from "../bridge/MarketFundingProvider";
+import { isUserRejection } from "../bridge/execution";
+import {
+  isMarketFundingIntent,
+  marketFundingKey,
+} from "../bridge/marketFunding";
+import { MarketPaymentSelect, type MarketPayment } from "./MarketPaymentSelect";
+import { MarketFundingBuy } from "./MarketFundingBuy";
 import type { Address } from "viem";
 import type { Token } from "../types";
 import { tradeButtonLabel } from "../lib/tradeProgress";
@@ -111,6 +121,11 @@ export function TradePanel({
     setActionError,
   } = useStore();
   const [payment, setPayment] = useState<PaymentCurrency>("weth");
+  const [fundingPayment, setFundingPayment] = useState<MarketPayment | null>(
+    null,
+  );
+  const funding = useMarketFunding();
+  const restoredFunding = useRef("");
   const [tradeReviewOpen, setTradeReviewOpen] = useState(false);
   const reviewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [reviewQuote, setReviewQuote] = useState<StablecoinBuyQuote | null>(
@@ -127,8 +142,63 @@ export function TradePanel({
   const venue = tradeVenueForMarket(token);
   const poolMode = venue === "pool";
   const graduatedVenue = venue !== "curve";
-  const stablecoinAvailable = !usesUsdc && Boolean(stablecoinBuySdk) && (venue === "curve" || (venue === "pool" && Boolean(activeSwapAdapterAddress)));
-  const stablecoinSelected = stablecoinAvailable && side === "buy" && payment === "usdc";
+  const stablecoinAvailable =
+    !usesUsdc &&
+    Boolean(stablecoinBuySdk) &&
+    (venue === "curve" ||
+      (venue === "pool" && Boolean(activeSwapAdapterAddress)));
+  const selectedPayment: MarketPayment = fundingPayment ?? {
+    chainId: 4153,
+    asset: usesUsdc ? "USDC" : "ETH",
+  };
+  const sameFunding =
+    funding.intent?.market.toLowerCase() === token.address.toLowerCase() &&
+    funding.intent?.factory.toLowerCase() === marketFactory?.toLowerCase();
+  const fundedPurchase =
+    side === "buy" && sameFunding && funding.intent?.phase === "ready";
+  const completedPurchase =
+    side === "buy" && sameFunding && funding.intent?.phase === "completed";
+  const fundingMode =
+    activeChainId === 4153 &&
+    side === "buy" &&
+    !fundedPurchase &&
+    !completedPurchase &&
+    (selectedPayment.chainId !== 4153 ||
+      (usesUsdc && selectedPayment.asset === "ETH") ||
+      (sameFunding &&
+        (funding.intent?.phase === "funding" ||
+          funding.intent?.phase === "buying")));
+  const fundingLocked =
+    side === "buy" &&
+    Boolean(
+      funding.storageError ||
+      funding.bridge.busy ||
+      (funding.intent && !fundedPurchase) ||
+      (!funding.intent && funding.bridge.pending),
+    );
+  useEffect(() => {
+    funding.setSourceSelectionActive(fundingMode);
+    return () => funding.setSourceSelectionActive(false);
+  }, [fundingMode, funding.setSourceSelectionActive]);
+  useEffect(() => {
+    if (
+      !fundedPurchase ||
+      !funding.intent ||
+      restoredFunding.current === funding.intent.quoteId
+    )
+      return;
+    restoredFunding.current = funding.intent.quoteId;
+    setFundingPayment({ chainId: 4153, asset: funding.intent.outputAsset });
+    setPayment("weth");
+    setAmount(
+      formatUnits(
+        BigInt(funding.intent.budget),
+        funding.intent.outputAsset === "ETH" ? 18 : 6,
+      ),
+    );
+  }, [fundedPurchase, funding.intent?.quoteId, setAmount]);
+  const stablecoinSelected =
+    stablecoinAvailable && side === "buy" && payment === "usdc";
   const stable = useStablecoinQuote({
     token: token.address,
     amount,
@@ -141,11 +211,17 @@ export function TradePanel({
   });
   const paymentDecimals = stablecoinSelected
     ? (stablecoinBuySdk?.route.decimals ?? 6)
-    : side === "buy" ? quoteDecimals : 18;
+    : side === "buy"
+      ? quoteDecimals
+      : 18;
 
   useEffect(() => {
     if (side === "sell") setPayment("weth");
-  }, [side]);
+    else if (selectedPayment.chainId === 4153)
+      setPayment(
+        selectedPayment.asset === "USDC" && !usesUsdc ? "usdc" : "weth",
+      );
+  }, [side, selectedPayment.chainId, selectedPayment.asset, usesUsdc]);
   const { data: antiSnipeBps } = useReadContract({
     address: marketFactory,
     abi: curveLaunchpadAbi,
@@ -226,7 +302,8 @@ export function TradePanel({
     !quoting &&
     quoteContext === tradeQuoteKey(token, side, amount);
   const canBuyNow = graduatedVenue
-    ? poolAvailability === "open" && (stablecoinSelected ? Boolean(stable.quote) : poolQuoteReady)
+    ? poolAvailability === "open" &&
+      (stablecoinSelected ? Boolean(stable.quote) : poolQuoteReady)
     : canBuy && walletCapacity !== 0n;
   const canSellNow = graduatedVenue
     ? poolAvailability === "open" && poolQuoteReady
@@ -237,7 +314,9 @@ export function TradePanel({
     side === "buy"
       ? stablecoinSelected
         ? "USDC.e"
-        : quoteSymbol
+        : quoteSymbol === "WETH"
+          ? "ETH"
+          : quoteSymbol
       : token.symbol;
   const receiving = side === "buy" ? token.symbol : quoteSymbol;
 
@@ -256,7 +335,10 @@ export function TradePanel({
     chainId: activeChainId,
     query: { enabled: Boolean(balanceOf && address), refetchInterval: 15_000 }, // indexer-backed app: 5s RPC polling is churn, not freshness
   });
-  const { data: nativeBalance } = useBalance({ address, chainId: activeChainId });
+  const { data: nativeBalance } = useBalance({
+    address,
+    chainId: activeChainId,
+  });
 
   useEffect(() => {
     if (stablecoinSelected) return;
@@ -292,7 +374,9 @@ export function TradePanel({
   const quoteFailed =
     !stablecoinSelected && quoteError === tradeQuoteKey(token, side, amount);
   const received =
-    visibleQuote !== null ? Number(formatUnits(visibleQuote, side === "sell" ? quoteDecimals : 18)) : null;
+    visibleQuote !== null
+      ? Number(formatUnits(visibleQuote, side === "sell" ? quoteDecimals : 18))
+      : null;
   const atLeast = stablecoinSelected
     ? stable.quote
       ? Number(formatEther(stable.quote.minimumTokens))
@@ -305,7 +389,9 @@ export function TradePanel({
   const input = Number(amount);
   let inputWei = 0n;
   try {
-    inputWei = stablecoinSelected ? stable.amountIn : parsePaymentAmount(amount || "0", paymentDecimals);
+    inputWei = stablecoinSelected
+      ? stable.amountIn
+      : parsePaymentAmount(amount || "0", paymentDecimals);
   } catch {
     /* Invalid input remains disabled. */
   }
@@ -313,7 +399,7 @@ export function TradePanel({
     side === "buy" && !stablecoinSelected && !usesUsdc
       ? getBuyFundingState(amount, assetBalance, nativeBalance?.value)
       : null;
-  const presetBalance =
+  const walletPresetBalance =
     side === "buy" &&
     !stablecoinSelected &&
     !usesUsdc &&
@@ -324,6 +410,12 @@ export function TradePanel({
           ? nativeBalance.value - NATIVE_GAS_RESERVE
           : 0n)
       : assetBalance;
+  const presetBalance =
+    fundedPurchase && funding.intent && walletPresetBalance !== undefined
+      ? walletPresetBalance < BigInt(funding.intent.budget)
+        ? walletPresetBalance
+        : BigInt(funding.intent.budget)
+      : walletPresetBalance;
   const executionRate =
     received && input > 0
       ? side === "buy"
@@ -343,7 +435,10 @@ export function TradePanel({
     setAmount(formatUnits(portion, paymentDecimals));
   }
 
-  async function openReview(quote: StablecoinBuyQuote, trigger: HTMLButtonElement) {
+  async function openReview(
+    quote: StablecoinBuyQuote,
+    trigger: HTMLButtonElement,
+  ) {
     reviewTriggerRef.current = trigger;
     setActionError("");
     if (stablecoinStepFlow && !stablecoinStepFlow.pendingHash) {
@@ -355,6 +450,92 @@ export function TradePanel({
     setTradeReviewOpen(true);
   }
   async function submitTrade(event: MouseEvent<HTMLButtonElement>) {
+    if (fundedPurchase && funding.intent) {
+      const original = funding.intent;
+      let purchasePromptOpened = false;
+      let purchaseHash: Hex | null = null;
+      try {
+        if (!navigator.locks)
+          throw new Error(
+            "Use a browser with Web Locks support to finish this purchase.",
+          );
+        await navigator.locks.request(
+          `curveball:bridge:${original.account.toLowerCase()}`,
+          { ifAvailable: true },
+          async (lock) => {
+            if (!lock)
+              throw new Error("A confirmation is already open in another tab.");
+            const current: unknown = JSON.parse(
+              localStorage.getItem(marketFundingKey(original.account)) ||
+                "null",
+            );
+            if (
+              !isMarketFundingIntent(current) ||
+              current.quoteId !== original.quoteId ||
+              current.phase !== "ready"
+            )
+              throw new Error(
+                "This purchase changed in another tab. Check its status first.",
+              );
+            if (
+              getAccount(wagmiConfig).address?.toLowerCase() !==
+              original.account.toLowerCase()
+            )
+              throw new Error(
+                "Reconnect the wallet used to fund this purchase.",
+              );
+            if (inputWei <= 0n || inputWei > BigInt(original.budget))
+              throw new Error(
+                "Keep this purchase within the reviewed funding budget.",
+              );
+            await trade("buy", token, {
+              requireDisplayedQuote: true,
+              onProgress: (phase: string, hash?: Hex) => {
+                if (phase === "tradeWallet") {
+                  funding.update({ ...original, phase: "buying" });
+                  purchasePromptOpened = true;
+                }
+                if (phase === "tradeConfirming" && hash) {
+                  purchaseHash = hash;
+                  funding.update({
+                    ...original,
+                    phase: "buying",
+                    purchaseHash: hash,
+                  });
+                }
+              },
+              onConfirmed: (result: { hash: Hex }) =>
+                funding.update({
+                  ...original,
+                  phase: "completed",
+                  purchaseHash: result.hash,
+                }),
+              onError: (cause: unknown) => {
+                if (!purchasePromptOpened || isUserRejection(cause))
+                  funding.update({
+                    ...original,
+                    phase: "ready",
+                    purchaseHash: null,
+                  });
+                else
+                  funding.update({
+                    ...original,
+                    phase: "buying",
+                    purchaseHash,
+                  });
+              },
+            });
+          },
+        );
+      } catch (cause) {
+        setActionError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not confirm your purchase.",
+        );
+      }
+      return;
+    }
     if (stablecoinSelected) {
       const quote = stablecoinStepFlow?.quote ?? stable.quote;
       if (quote) await openReview(quote, event.currentTarget);
@@ -392,7 +573,7 @@ export function TradePanel({
           type="button"
           className={side === "buy" ? "active buy" : ""}
           aria-pressed={side === "buy"}
-          disabled={isPending}
+          disabled={isPending || funding.bridge.busy}
           onClick={() => setSide("buy")}
         >
           Buy
@@ -401,356 +582,485 @@ export function TradePanel({
           type="button"
           className={side === "sell" ? "active sell" : ""}
           aria-pressed={side === "sell"}
-          disabled={isPending}
+          disabled={isPending || funding.bridge.busy}
           onClick={() => setSide("sell")}
         >
           Sell
         </button>
       </div>
 
-      {stablecoinSelected &&
-        (stable.error ||
-          (assetBalance !== undefined && stable.amountIn > assetBalance)) && (
-          <div className="stablecoin-payment-details">
-            {stable.error && (
-              <p className="trade-hint" role="status">
-                {stable.error}
-              </p>
-            )}
-            {assetBalance !== undefined && stable.amountIn > assetBalance && (
-              <p className="trade-hint warn" role="alert">
-                Not enough USDC.e for this buy.
-              </p>
-            )}
-          </div>
-        )}
-
-      {stablecoinStepFlow && (
-        <div className="stablecoin-pending" role="status">
-          <p>
-            {"receivedWeth" in stablecoinStepFlow
-              ? "Your USDC.e swap is complete. Continue the purchase with the WETH received."
-              : "A USDC.e purchase is in progress."}
-          </p>
-          {stablecoinStepFlow.quote.token.toLowerCase() ===
-          token.address.toLowerCase() ? (
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={(event) => openReview(stablecoinStepFlow.quote, event.currentTarget)}
-            >
-              Continue purchase
-            </button>
-          ) : (
-            <a
-              href={routeHref("market", {
-                address: stablecoinStepFlow.quote.token,
-              })}
-            >
-              View purchase in progress
-            </a>
-          )}
-        </div>
-      )}
-
-      {pendingStablecoinBuy && (
-        <div className="stablecoin-pending" role="status">
-          <p>
-            A USDC.e buy was submitted. Check its status before buying again.
-          </p>
-          <span>
-            Batch: <code>{pendingStablecoinBuy.batchId}</code>
-          </span>
-          {pendingStablecoinBuy.token.toLowerCase() ===
-          token.address.toLowerCase() ? (
-            <button
-              type="button"
-              disabled={
-                isPending ||
-                address?.toLowerCase() !==
-                  pendingStablecoinBuy.account.toLowerCase()
-              }
-              onClick={async () => {
-                await checkStablecoinBuy(token);
-                void queryClient.invalidateQueries({
-                  queryKey: ["readContract"],
-                });
-              }}
-            >
-              Check buy status
-            </button>
-          ) : (
-            <a
-              href={routeHref("market", {
-                address: pendingStablecoinBuy.token,
-              })}
-            >
-              View pending buy
-            </a>
-          )}
-          {address?.toLowerCase() !==
-            pendingStablecoinBuy.account.toLowerCase() && (
-            <p>Reconnect {pendingStablecoinBuy.account} to check this buy.</p>
-          )}
-        </div>
-      )}
-
-      {poolAvailability === "pool-pending" && (
-        <p className="notice" role="status">
-          Graduation is complete. Waiting for the Icarus pool address before
-          trading opens.
-        </p>
-      )}
-      {poolAvailability === "adapter-unavailable" && (
-        <p className="notice" role="status">
-          Icarus trading is not configured here yet. The pool can be viewed in
-          Icarus.
-        </p>
-      )}
-      {poolAvailability === "paused" && (
-        <p className="notice" role="status">
-          Icarus has paused basic-pool swaps. Trading will resume when the pool
-          is unpaused.
-        </p>
-      )}
-      {poolAvailability === "checking" && (
-        <p className="notice" role="status">
-          {poolPauseError
-            ? "Could not verify Icarus swap availability."
-            : "Checking Icarus swap availability…"}
-        </p>
-      )}
-      {state === "ready" && (
-        <p className="notice" role="status">
-          Bonding is complete. Trading pauses while the pool is seeded; this
-          market moves to its pool once graduation is confirmed.
-        </p>
-      )}
-      {sellAborts && (
-        <p className="notice" role="status">
-          Graduation is overdue. Selling is open again: your sale also aborts
-          the stuck graduation, and the market graduates on its next sellout.
-        </p>
-      )}
-      {state === "aborted" && (
-        <p className="notice" role="status">
-          Graduation was aborted after its timeout. Trading continues, and the
-          market graduates on its next sellout.
-        </p>
-      )}
-      {venue === "curve" &&
-        paused === true &&
-        side === "buy" &&
-        state !== "ready" && (
-          <p className="notice" role="status">
-            Buying is paused by the guardian. Selling stays open.
-          </p>
-        )}
-
-      <div className="trade-entry">
-        <div className="amount-head">
-          <label htmlFor="trade-amount">You pay</label>
-          <div className="amount-presets">
-            {PRESETS.map((percent) => (
-              <button
-                key={percent}
-                type="button"
-                disabled={isPending || presetBalance === undefined}
-                onClick={() => applyPreset(percent)}
-              >
-                {percent === 100 ? "Max" : `${percent}%`}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="amount-shell">
-          <input
-            id="trade-amount"
-            type="number"
-            min="0"
-            step="any"
-            inputMode="decimal"
-            autoComplete="off"
-            disabled={isPending}
-            placeholder="0"
-            value={amount === "0" ? "" : amount}
-            style={{
-              fontSize:
-                amount.length > 16
-                  ? "18px"
-                  : amount.length > 12
-                    ? "22px"
-                    : amount.length > 9
-                      ? "26px"
-                      : undefined,
-            }}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-          {side === "buy" && (stablecoinAvailable || stablecoinSelected) ? (
-            <PaymentCurrencySelect
-              value={payment}
-              quoteSymbol={quoteSymbol}
-              disabled={isPending}
-              stablecoinAvailable={stablecoinAvailable}
-              onChange={(next) => {
-                setAmount("0");
-                setPayment(next);
-              }}
-            />
-          ) : (
-            <span className="amount-unit">{payingWith}</span>
-          )}
-        </div>
-        {side === "buy" &&
-          !stablecoinSelected &&
-          quoteSymbol === "WETH" &&
-          Number.isFinite(input) &&
-          input > 0 && <UsdHint weth={input} />}
-      </div>
-
-      {side === "buy" && !stablecoinSelected && !usesUsdc && (
-        <TradeFundingStatus
-          amount={amount}
-          wethBalance={assetBalance}
-          nativeBalance={nativeBalance?.value}
-          showBridge={activeChainId === 4153}
-        />
-      )}
-      <div className="trade-summary" aria-live="polite">
-        <Row
-          label="You receive"
-          value={
-            (stablecoinSelected ? stable.loading : quoting) ? (
-              "…"
-            ) : received === null ? (
-              "—"
-            ) : (
-              <>
-                <TokenAmount value={received} symbol={receiving} />
-                {side === "sell" && !usesUsdc && <UsdHint weth={received} />}
-              </>
-            )
-          }
-        />
-        <Row
-          label="At least"
-          value={
-            atLeast === null ? (
-              "—"
-            ) : (
-              <TokenAmount value={atLeast} symbol={receiving} />
-            )
-          }
-        />
-        <Row label="Slippage limit" value={`${SLIPPAGE_BPS / 100}%`} />
-        {stablecoinSelected && (
-          <Row
-            label="WETH left (est.)"
-            value={
-              stable.quote ? (
-                <TokenAmount
-                  value={Number(formatEther(stable.quote.quotedWethRemainder))}
-                  symbol="WETH"
-                />
-              ) : (
-                "—"
-              )
-            }
-          />
-        )}
-        <Row
-          label={graduatedVenue ? "Pool fee" : "Curve fee + creator tax"}
-          value={
-            graduatedVenue
-              ? poolFeeBps === undefined
-                ? "—"
-                : `${(Number(poolFeeBps) / 100).toFixed(2)}%`
-              : token.feeBps == null
-                ? "—"
-                : `${((token.feeBps + (token.creatorTaxBps ?? 0)) / 100).toFixed(2)}%`
-          }
-        />
-        {!graduatedVenue && (
-          <Row
-            label="Trade impact"
-            value={tradeImpact === null ? "—" : formatPercent(tradeImpact)}
-            tone={tradeImpact !== null && tradeImpact > 5 ? "warn" : undefined}
-          />
-        )}
-      </div>
-
-      {quoteFailed && (
-        <div className="trade-quote-error" role="alert">
-          <p>Could not get a quote. Check your connection or try a different amount.</p>
-          <button
-            type="button"
-            disabled={isPending || quoting}
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: ["readContract"] });
-              void queryClient.invalidateQueries({ queryKey: ["balance"] });
-              void fetchQuote(token);
-            }}
-          >
-            Retry quote
-          </button>
-        </div>
-      )}
-
-      {address ? (
-        <button
-          type="button"
-          className={`trade-submit ${tradeProgress?.side ?? side}${tradeProgress ? " processing" : ""}`}
-          aria-busy={Boolean(tradeProgress)}
+      {side === "buy" && activeChainId === 4153 && (
+        <MarketPaymentSelect
+          value={selectedPayment}
+          address={address}
           disabled={
             isPending ||
-            inputWei <= 0n ||
-            buyFunding?.canFund === false ||
-            (usesUsdc && (assetBalance === undefined || inputWei > assetBalance)) ||
-            (stablecoinSelected &&
-              (!stablecoinAvailable ||
-                !stable.quote ||
-                assetBalance === undefined ||
-                stable.amountIn > assetBalance ||
-                Boolean(pendingStablecoinBuy) ||
-                Boolean(stablecoinStepFlow))) ||
-            (side === "buy" ? !canBuyNow : !canSellNow)
+            funding.bridge.busy ||
+            Boolean(funding.intent || funding.bridge.pending)
           }
-          onClick={submitTrade}
-        >
-          <span aria-live="polite" aria-atomic="true">
-            {tradeProgress
-              ? tradeButtonLabel(tradeProgress.side, tradeProgress.phase)
-              : stablecoinSelected
-                ? stable.walletStatus === "wrong-network"
-                  ? "Switch to RISE mainnet"
-                  : stable.walletStatus === "checking"
-                    ? "Checking wallet…"
-                    : stable.loading
-                      ? "Getting USDC.e quote…"
-                      : "Buy with USDC.e"
-                : tradeButtonLabel(side, null)}
-          </span>
-        </button>
-      ) : authenticated ? (
-        // Wait until the connected wallet address is available.
-        <button
-          className={`trade-submit ${side}`}
-          type="button"
-          disabled
-          aria-busy="true"
-        >
-          Connecting session…
-        </button>
+          localUsdcAvailable={usesUsdc || stablecoinAvailable}
+          onChange={(next) => {
+            setFundingPayment(next);
+            setAmount("0");
+            funding.bridge.setAmount("");
+            setPayment(next.asset === "USDC" && !usesUsdc ? "usdc" : "weth");
+          }}
+        />
+      )}
+      {fundingMode ? (
+        <MarketFundingBuy
+          token={token}
+          payment={selectedPayment}
+          outputAsset={usesUsdc ? "USDC" : "ETH"}
+          marketOpen={
+            graduatedVenue
+              ? poolAvailability === "open"
+              : canBuy && walletCapacity !== 0n
+          }
+          onContinue={(value) => {
+            setFundingPayment({
+              chainId: 4153,
+              asset: usesUsdc ? "USDC" : "ETH",
+            });
+            setPayment("weth");
+            setAmount(value);
+          }}
+        />
       ) : (
-        <button
-          className={`trade-submit ${side}`}
-          type="button"
-          disabled={!walletReady}
-          onClick={login}
-        >
-          Connect wallet to trade
-        </button>
+        <>
+          {(fundedPurchase || completedPurchase) && (
+            <div className="market-funded-purchase" role="status">
+              <strong>
+                {completedPurchase
+                  ? `Purchase complete · ${token.symbol}`
+                  : "Your funds are ready on RISE"}
+              </strong>
+              <p>
+                {completedPurchase
+                  ? "Your purchase is confirmed. Any unspent funds stay in your wallet."
+                  : "Review the current token amount and fees, then confirm your purchase below."}
+              </p>
+              {funding.intent?.purchaseHash && (
+                <a
+                  href={`https://explorer.risechain.com/tx/${funding.intent.purchaseHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View purchase
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  void funding
+                    .release()
+                    .catch((cause: Error) => setActionError(cause.message))
+                }
+              >
+                {completedPurchase ? "Done" : "Keep funds without buying"}
+              </button>
+            </div>
+          )}
+          {side === "buy" && fundingLocked && !completedPurchase && (
+            <p className="market-funding-note">
+              Resolve your saved funding activity before starting another
+              purchase.
+            </p>
+          )}
+          {fundedPurchase &&
+            funding.intent &&
+            inputWei > BigInt(funding.intent.budget) && (
+              <p className="market-funding-note">
+                This purchase is limited to your reviewed funding budget. Choose
+                a smaller amount, or keep the funds to start a new purchase.
+              </p>
+            )}
+          {stablecoinSelected &&
+            (stable.error ||
+              (assetBalance !== undefined &&
+                stable.amountIn > assetBalance)) && (
+              <div className="stablecoin-payment-details">
+                {stable.error && (
+                  <p className="trade-hint" role="status">
+                    {stable.error}
+                  </p>
+                )}
+                {assetBalance !== undefined &&
+                  stable.amountIn > assetBalance && (
+                    <p className="trade-hint warn" role="alert">
+                      Not enough USDC.e for this buy.
+                    </p>
+                  )}
+              </div>
+            )}
+
+          {stablecoinStepFlow && (
+            <div className="stablecoin-pending" role="status">
+              <p>
+                {"receivedWeth" in stablecoinStepFlow
+                  ? "Your USDC.e swap is complete. Continue the purchase with the WETH received."
+                  : "A USDC.e purchase is in progress."}
+              </p>
+              {stablecoinStepFlow.quote.token.toLowerCase() ===
+              token.address.toLowerCase() ? (
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={(event) =>
+                    openReview(stablecoinStepFlow.quote, event.currentTarget)
+                  }
+                >
+                  Continue purchase
+                </button>
+              ) : (
+                <a
+                  href={routeHref("market", {
+                    address: stablecoinStepFlow.quote.token,
+                  })}
+                >
+                  View purchase in progress
+                </a>
+              )}
+            </div>
+          )}
+
+          {pendingStablecoinBuy && (
+            <div className="stablecoin-pending" role="status">
+              <p>
+                A USDC.e buy was submitted. Check its status before buying
+                again.
+              </p>
+              <span>
+                Batch: <code>{pendingStablecoinBuy.batchId}</code>
+              </span>
+              {pendingStablecoinBuy.token.toLowerCase() ===
+              token.address.toLowerCase() ? (
+                <button
+                  type="button"
+                  disabled={
+                    isPending ||
+                    address?.toLowerCase() !==
+                      pendingStablecoinBuy.account.toLowerCase()
+                  }
+                  onClick={async () => {
+                    await checkStablecoinBuy(token);
+                    void queryClient.invalidateQueries({
+                      queryKey: ["readContract"],
+                    });
+                  }}
+                >
+                  Check buy status
+                </button>
+              ) : (
+                <a
+                  href={routeHref("market", {
+                    address: pendingStablecoinBuy.token,
+                  })}
+                >
+                  View pending buy
+                </a>
+              )}
+              {address?.toLowerCase() !==
+                pendingStablecoinBuy.account.toLowerCase() && (
+                <p>
+                  Reconnect {pendingStablecoinBuy.account} to check this buy.
+                </p>
+              )}
+            </div>
+          )}
+
+          {poolAvailability === "pool-pending" && (
+            <p className="notice" role="status">
+              Graduation is complete. Waiting for the Icarus pool address before
+              trading opens.
+            </p>
+          )}
+          {poolAvailability === "adapter-unavailable" && (
+            <p className="notice" role="status">
+              Icarus trading is not configured here yet. The pool can be viewed
+              in Icarus.
+            </p>
+          )}
+          {poolAvailability === "paused" && (
+            <p className="notice" role="status">
+              Icarus has paused basic-pool swaps. Trading will resume when the
+              pool is unpaused.
+            </p>
+          )}
+          {poolAvailability === "checking" && (
+            <p className="notice" role="status">
+              {poolPauseError
+                ? "Could not verify Icarus swap availability."
+                : "Checking Icarus swap availability…"}
+            </p>
+          )}
+          {state === "ready" && (
+            <p className="notice" role="status">
+              Bonding is complete. Trading pauses while the pool is seeded; this
+              market moves to its pool once graduation is confirmed.
+            </p>
+          )}
+          {sellAborts && (
+            <p className="notice" role="status">
+              Graduation is overdue. Selling is open again: your sale also
+              aborts the stuck graduation, and the market graduates on its next
+              sellout.
+            </p>
+          )}
+          {state === "aborted" && (
+            <p className="notice" role="status">
+              Graduation was aborted after its timeout. Trading continues, and
+              the market graduates on its next sellout.
+            </p>
+          )}
+          {venue === "curve" &&
+            paused === true &&
+            side === "buy" &&
+            state !== "ready" && (
+              <p className="notice" role="status">
+                Buying is paused by the guardian. Selling stays open.
+              </p>
+            )}
+
+          <div className="trade-entry">
+            <div className="amount-head">
+              <label htmlFor="trade-amount">You pay</label>
+              <div className="amount-presets">
+                {PRESETS.map((percent) => (
+                  <button
+                    key={percent}
+                    type="button"
+                    disabled={isPending || presetBalance === undefined}
+                    onClick={() => applyPreset(percent)}
+                  >
+                    {percent === 100 ? "Max" : `${percent}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="amount-shell">
+              <input
+                id="trade-amount"
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                autoComplete="off"
+                disabled={isPending}
+                placeholder="0"
+                value={amount === "0" ? "" : amount}
+                style={{
+                  fontSize:
+                    amount.length > 16
+                      ? "18px"
+                      : amount.length > 12
+                        ? "22px"
+                        : amount.length > 9
+                          ? "26px"
+                          : undefined,
+                }}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+              {side === "buy" &&
+              activeChainId !== 4153 &&
+              (stablecoinAvailable || stablecoinSelected) ? (
+                <PaymentCurrencySelect
+                  value={payment}
+                  quoteSymbol={quoteSymbol}
+                  disabled={isPending}
+                  stablecoinAvailable={stablecoinAvailable}
+                  onChange={(next) => {
+                    setAmount("0");
+                    setPayment(next);
+                  }}
+                />
+              ) : (
+                <span className="amount-unit">{payingWith}</span>
+              )}
+            </div>
+            {side === "buy" &&
+              !stablecoinSelected &&
+              quoteSymbol === "WETH" &&
+              Number.isFinite(input) &&
+              input > 0 && <UsdHint weth={input} />}
+          </div>
+
+          {side === "buy" && !stablecoinSelected && !usesUsdc && (
+            <TradeFundingStatus
+              amount={amount}
+              wethBalance={assetBalance}
+              nativeBalance={nativeBalance?.value}
+              onFund={
+                activeChainId === 4153
+                  ? () => {
+                      setFundingPayment({ chainId: 8453, asset: "ETH" });
+                      setAmount("0");
+                    }
+                  : undefined
+              }
+            />
+          )}
+          <div className="trade-summary" aria-live="polite">
+            <Row
+              label="You receive"
+              value={
+                (stablecoinSelected ? stable.loading : quoting) ? (
+                  "…"
+                ) : received === null ? (
+                  "—"
+                ) : (
+                  <>
+                    <TokenAmount value={received} symbol={receiving} />
+                    {side === "sell" && !usesUsdc && (
+                      <UsdHint weth={received} />
+                    )}
+                  </>
+                )
+              }
+            />
+            <Row
+              label="At least"
+              value={
+                atLeast === null ? (
+                  "—"
+                ) : (
+                  <TokenAmount value={atLeast} symbol={receiving} />
+                )
+              }
+            />
+            <Row label="Slippage limit" value={`${SLIPPAGE_BPS / 100}%`} />
+            {stablecoinSelected && (
+              <Row
+                label="WETH left (est.)"
+                value={
+                  stable.quote ? (
+                    <TokenAmount
+                      value={Number(
+                        formatEther(stable.quote.quotedWethRemainder),
+                      )}
+                      symbol="WETH"
+                    />
+                  ) : (
+                    "—"
+                  )
+                }
+              />
+            )}
+            <Row
+              label={graduatedVenue ? "Pool fee" : "Curve fee + creator tax"}
+              value={
+                graduatedVenue
+                  ? poolFeeBps === undefined
+                    ? "—"
+                    : `${(Number(poolFeeBps) / 100).toFixed(2)}%`
+                  : token.feeBps == null
+                    ? "—"
+                    : `${((token.feeBps + (token.creatorTaxBps ?? 0)) / 100).toFixed(2)}%`
+              }
+            />
+            {!graduatedVenue && (
+              <Row
+                label="Trade impact"
+                value={tradeImpact === null ? "—" : formatPercent(tradeImpact)}
+                tone={
+                  tradeImpact !== null && tradeImpact > 5 ? "warn" : undefined
+                }
+              />
+            )}
+          </div>
+
+          {quoteFailed && (
+            <div className="trade-quote-error" role="alert">
+              <p>
+                Could not get a quote. Check your connection or try a different
+                amount.
+              </p>
+              <button
+                type="button"
+                disabled={isPending || quoting}
+                onClick={() => {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["readContract"],
+                  });
+                  void queryClient.invalidateQueries({ queryKey: ["balance"] });
+                  void fetchQuote(token);
+                }}
+              >
+                Retry quote
+              </button>
+            </div>
+          )}
+
+          {address ? (
+            <button
+              type="button"
+              className={`trade-submit ${tradeProgress?.side ?? side}${tradeProgress ? " processing" : ""}`}
+              aria-busy={Boolean(tradeProgress)}
+              disabled={
+                isPending ||
+                funding.bridge.busy ||
+                fundingLocked ||
+                (fundedPurchase &&
+                  (visibleQuote === null ||
+                    quoting ||
+                    quoteContext !== tradeQuoteKey(token, side, amount))) ||
+                (fundedPurchase &&
+                  funding.intent !== null &&
+                  inputWei > BigInt(funding.intent.budget)) ||
+                inputWei <= 0n ||
+                buyFunding?.canFund === false ||
+                (usesUsdc &&
+                  (assetBalance === undefined || inputWei > assetBalance)) ||
+                (stablecoinSelected &&
+                  (!stablecoinAvailable ||
+                    !stable.quote ||
+                    assetBalance === undefined ||
+                    stable.amountIn > assetBalance ||
+                    Boolean(pendingStablecoinBuy) ||
+                    Boolean(stablecoinStepFlow))) ||
+                (side === "buy" ? !canBuyNow : !canSellNow)
+              }
+              onClick={submitTrade}
+            >
+              <span aria-live="polite" aria-atomic="true">
+                {tradeProgress
+                  ? tradeButtonLabel(tradeProgress.side, tradeProgress.phase)
+                  : fundedPurchase
+                    ? `Confirm buy ${token.symbol}`
+                    : stablecoinSelected
+                      ? stable.walletStatus === "wrong-network"
+                        ? "Switch to RISE mainnet"
+                        : stable.walletStatus === "checking"
+                          ? "Checking wallet…"
+                          : stable.loading
+                            ? "Getting USDC.e quote…"
+                            : "Buy with USDC.e"
+                      : tradeButtonLabel(side, null)}
+              </span>
+            </button>
+          ) : authenticated ? (
+            // Wait until the connected wallet address is available.
+            <button
+              className={`trade-submit ${side}`}
+              type="button"
+              disabled
+              aria-busy="true"
+            >
+              Connecting session…
+            </button>
+          ) : (
+            <button
+              className={`trade-submit ${side}`}
+              type="button"
+              disabled={!walletReady}
+              onClick={login}
+            >
+              Connect wallet to trade
+            </button>
+          )}
+        </>
       )}
       <StablecoinTradeReview
         open={tradeReviewOpen}

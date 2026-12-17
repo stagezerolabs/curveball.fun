@@ -17,6 +17,7 @@ import { useTraderName } from "../social/useTraderName";
 import type { Theme } from "../lib/theme";
 import { activeChainId } from "../lib/web3";
 import { AccountPopover } from "./AccountPopover";
+import { useMarketFunding } from "../bridge/MarketFundingProvider";
 
 const RISK_NOTICE_DISMISSED_KEY = "curveball:risk-notice-dismissed";
 
@@ -122,12 +123,14 @@ function WalletNavButton({
 }) {
   const { ready, authenticated, login } = useWalletAuth();
   const { chainId } = useAccount();
+  const { sourceSelectionActive } = useMarketFunding();
   const { switchChain } = useSwitchChain();
   const { label: traderLabel } = useTraderName(address);
 
   const wrongNetwork =
     authenticated &&
     !bridgeActive &&
+    !sourceSelectionActive &&
     Boolean(address && chainId && chainId !== activeChainId);
   const walletLabel = authenticated && address ? traderLabel : "Connect wallet";
   const label = (
