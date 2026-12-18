@@ -1,4 +1,5 @@
-import { Select } from "@base-ui/react/select";
+import { useId, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { formatUnits, type Address } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { erc20Abi } from "../sdk/contracts";
@@ -11,6 +12,7 @@ import {
 } from "../bridge/model";
 import { BridgeAsset as AssetIcon } from "./BridgeNetworkSelect";
 import "./market-funding.css";
+import "../pages/bridge.css";
 
 export type MarketPayment = { chainId: SourceChainId; asset: BridgeAsset };
 const networks = [...bridgeSources].sort(
@@ -22,7 +24,9 @@ function PaymentOption({
   asset,
   address,
   disabled,
-}: MarketPayment & { address?: Address; disabled: boolean }) {
+  selected,
+  onSelect,
+}: MarketPayment & { address?: Address; disabled: boolean; selected: boolean; onSelect: () => void }) {
   const native = useBalance({
     address,
     chainId,
@@ -55,29 +59,29 @@ function PaymentOption({
       : token.data;
   const network = networks.find((item) => item.id === chainId)!;
   return (
-    <Select.Item
-      value={`${chainId}:${asset}`}
+    <button
+      type="button"
       className="market-payment-option"
       disabled={disabled}
+      aria-label={`${assetSymbol(asset, chainId)} on ${network.name}`}
+      aria-pressed={selected}
+      onClick={onSelect}
     >
       <AssetIcon
         network={network.name as "Base" | "Arbitrum" | "Ethereum" | "RISE"}
         asset={asset}
       />
-      <Select.ItemText className="sr-only">
-        {assetSymbol(asset, chainId)} on {network.name}
-      </Select.ItemText>
       <span className="market-payment-balance">
         {!address
-          ? "Connect wallet"
+          ? ""
           : balance === undefined
             ? "—"
             : new Intl.NumberFormat("en-US", {
                 maximumFractionDigits: asset === "ETH" ? 5 : 2,
               }).format(Number(formatUnits(balance, asset === "ETH" ? 18 : 6)))}
       </span>
-      <Select.ItemIndicator aria-hidden="true">✓</Select.ItemIndicator>
-    </Select.Item>
+      <span className="market-payment-check" aria-hidden="true">{selected ? "✓" : ""}</span>
+    </button>
   );
 }
 
@@ -95,86 +99,73 @@ export function MarketPaymentSelect({
   localUsdcAvailable?: boolean;
 }) {
   const network = networks.find((item) => item.id === value.chainId)!;
+  const [open, setOpen] = useState(false);
+  const [otherNetworks, setOtherNetworks] = useState(false);
+  const [expandedNetwork, setExpandedNetwork] = useState<number | null>(null);
+  const id = useId();
+  const options = (chainId: SourceChainId) => (["ETH", "USDC"] as const).map((asset) => (
+    <PaymentOption
+      key={asset}
+      chainId={chainId}
+      asset={asset}
+      address={address}
+      selected={value.chainId === chainId && value.asset === asset}
+      disabled={chainId === 4153 && asset === "USDC" && !localUsdcAvailable}
+      onSelect={() => {
+        onChange({ chainId, asset });
+        setOpen(false);
+      }}
+    />
+  ));
   return (
-    <div className="market-payment">
-      <span className="market-payment-label">Pay with</span>
-      <Select.Root
-        value={`${value.chainId}:${value.asset}`}
-        disabled={disabled}
-        onValueChange={(next) => {
-          for (const chain of networks)
-            for (const asset of ["ETH", "USDC"] as const)
-              if (next === `${chain.id}:${asset}`)
-                onChange({ chainId: chain.id as SourceChainId, asset });
-        }}
-      >
-        <Select.Trigger
-          className="market-payment-trigger"
-          aria-label="Payment asset and network"
-        >
-          <AssetIcon
-            network={network.name as "Base" | "Arbitrum" | "Ethereum" | "RISE"}
-            asset={value.asset}
-          />
-          <svg
-            className="market-payment-chevron"
-            aria-hidden="true"
-            width="14"
-            height="14"
-            viewBox="0 0 20 20"
-            fill="none"
-          >
-            <path
-              d="m5 7 5 5 5-5"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Select.Trigger>
-        <Select.Portal>
-          <Select.Positioner
-            side="bottom"
-            align="end"
-            sideOffset={8}
-            collisionPadding={12}
-            className="market-payment-positioner"
-          >
-            <Select.Popup className="market-payment-menu">
-              <div className="market-payment-menu-heading">
-                Choose where to pay from
-                <span>Funds arrive in your wallet on RISE</span>
-              </div>
-              <Select.List>
-                {networks.map((chain) => (
-                  <Select.Group key={chain.id}>
-                    <Select.GroupLabel className="market-payment-group">
-                      {chain.name}
-                      {chain.id === 4153
-                        ? " · Trade directly"
-                        : " · Bridge & buy"}
-                    </Select.GroupLabel>
-                    {(["ETH", "USDC"] as const).map((asset) => (
-                      <PaymentOption
-                        key={asset}
-                        chainId={chain.id as SourceChainId}
-                        asset={asset}
-                        address={address}
-                        disabled={
-                          chain.id === 4153 &&
-                          asset === "USDC" &&
-                          !localUsdcAvailable
-                        }
-                      />
-                    ))}
-                  </Select.Group>
-                ))}
-              </Select.List>
-            </Select.Popup>
-          </Select.Positioner>
-        </Select.Portal>
-      </Select.Root>
-    </div>
+    <Dialog.Root open={open} onOpenChange={(next) => {
+      setOpen(next);
+      if (next) {
+        setOtherNetworks(value.chainId !== 4153);
+        setExpandedNetwork(value.chainId === 4153 ? null : value.chainId);
+      }
+    }}>
+      <Dialog.Trigger className="market-payment-trigger" aria-label="Payment asset and network" disabled={disabled}>
+        <AssetIcon network={network.name as "Base" | "Arbitrum" | "Ethereum" | "RISE"} asset={value.asset} />
+        <Chevron />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="bridge-modal-backdrop" />
+        <Dialog.Popup className="bridge-modal market-payment-dialog">
+          <header className="bridge-modal-header">
+            <Dialog.Title>Pay with</Dialog.Title>
+            <Dialog.Close aria-label="Close payment options">×</Dialog.Close>
+          </header>
+          <Dialog.Description className="market-payment-description">Choose your asset and network.</Dialog.Description>
+          <div role="group" aria-label="On RISE">
+            <p className="market-payment-group">On RISE</p>
+            {options(4153)}
+          </div>
+          <div className="market-payment-other">
+            <button type="button" className="market-payment-disclosure" aria-expanded={otherNetworks} aria-controls={`${id}-networks`} onClick={() => setOtherNetworks(!otherNetworks)}>
+              <span><strong>Use another network</strong><small>Base, Arbitrum, Ethereum</small></span>
+              <Chevron />
+            </button>
+            {otherNetworks && <div id={`${id}-networks`}>
+              <p className="market-payment-bridge-note">Bridge to RISE, then confirm your buy.</p>
+              {networks.filter((chain) => chain.id !== 4153).map((chain) => (
+                <div key={chain.id} className="market-payment-network">
+                  <button type="button" className="market-payment-network-trigger" aria-expanded={expandedNetwork === chain.id} aria-controls={`${id}-${chain.id}`} onClick={() => setExpandedNetwork(expandedNetwork === chain.id ? null : chain.id)}>
+                    <img src={chain.id === 8453 ? "/base-network.png" : chain.id === 42161 ? "/arbitrum-network.png" : "/eth.svg"} width="22" height="22" alt="" />
+                    <span>{chain.name}</span>
+                    <Chevron />
+                  </button>
+                  {expandedNetwork === chain.id && <div id={`${id}-${chain.id}`} role="group" aria-label={chain.name}>{options(chain.id as SourceChainId)}</div>}
+                </div>
+              ))}
+            </div>}
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
+}
+
+function Chevron() {
+  return <svg className="market-payment-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="m5 7 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import type { MouseEvent, ReactNode } from "react";
 import { formatEther, formatUnits, parseAbi, type Hex } from "viem";
@@ -125,6 +126,8 @@ export function TradePanel({
     null,
   );
   const funding = useMarketFunding();
+  const [fundingOpen, setFundingOpen] = useState(false);
+  const [fundingNoticeOpen, setFundingNoticeOpen] = useState(false);
   const restoredFunding = useRef("");
   const [tradeReviewOpen, setTradeReviewOpen] = useState(false);
   const reviewTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -168,6 +171,12 @@ export function TradePanel({
       (sameFunding &&
         (funding.intent?.phase === "funding" ||
           funding.intent?.phase === "buying")));
+  useEffect(() => {
+    setFundingOpen(fundingMode);
+  }, [fundingMode, token.address]);
+  useEffect(() => {
+    setFundingNoticeOpen(Boolean(fundedPurchase || completedPurchase));
+  }, [fundedPurchase, completedPurchase]);
   const fundingLocked =
     side === "buy" &&
     Boolean(
@@ -566,6 +575,26 @@ export function TradePanel({
     void queryClient.invalidateQueries({ queryKey: ["stablecoin-buy-quote"] });
   }
 
+  const paymentPicker = (
+    <MarketPaymentSelect
+      value={selectedPayment}
+      address={address}
+      disabled={
+        isPending ||
+        funding.bridge.busy ||
+        Boolean(funding.intent || funding.bridge.pending)
+      }
+      localUsdcAvailable={usesUsdc || stablecoinAvailable}
+      onChange={(next) => {
+        setFundingPayment(next);
+        setFundingOpen(next.chainId !== 4153 || (usesUsdc && next.asset === "ETH"));
+        setAmount("0");
+        funding.bridge.setAmount("");
+        setPayment(next.asset === "USDC" && !usesUsdc ? "usdc" : "weth");
+      }}
+    />
+  );
+
   return (
     <section className="trade-panel" aria-label="Trade">
       <div className="side-toggle" role="group" aria-label="Buy or sell">
@@ -589,78 +618,68 @@ export function TradePanel({
         </button>
       </div>
 
-      {side === "buy" && activeChainId === 4153 && (
-        <MarketPaymentSelect
-          value={selectedPayment}
-          address={address}
-          disabled={
-            isPending ||
-            funding.bridge.busy ||
-            Boolean(funding.intent || funding.bridge.pending)
-          }
-          localUsdcAvailable={usesUsdc || stablecoinAvailable}
-          onChange={(next) => {
-            setFundingPayment(next);
-            setAmount("0");
-            funding.bridge.setAmount("");
-            setPayment(next.asset === "USDC" && !usesUsdc ? "usdc" : "weth");
-          }}
-        />
-      )}
       {fundingMode ? (
-        <MarketFundingBuy
-          token={token}
-          payment={selectedPayment}
-          outputAsset={usesUsdc ? "USDC" : "ETH"}
-          marketOpen={
-            graduatedVenue
-              ? poolAvailability === "open"
-              : canBuy && walletCapacity !== 0n
-          }
-          onContinue={(value) => {
-            setFundingPayment({
-              chainId: 4153,
-              asset: usesUsdc ? "USDC" : "ETH",
-            });
-            setPayment("weth");
-            setAmount(value);
-          }}
-        />
+        <div className="market-funding-entry">
+          <div className="trade-entry">
+            <div className="amount-head"><label htmlFor="funding-entry-amount">You pay</label></div>
+            <div className="amount-shell">
+              <input id="funding-entry-amount" inputMode="decimal" autoComplete="off" placeholder="0" value={funding.bridge.amount} disabled={funding.bridge.busy || Boolean(funding.intent || funding.bridge.pending)} onChange={(event) => funding.bridge.setAmount(event.target.value)} />
+              {paymentPicker}
+            </div>
+          </div>
+          <Dialog.Root open={fundingOpen} onOpenChange={(open) => { if (!funding.bridge.busy) setFundingOpen(open); }}>
+            <Dialog.Trigger className="trade-submit buy">{funding.intent || funding.bridge.pending ? "View transfer" : "Continue"}</Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Backdrop className="bridge-modal-backdrop" />
+              <Dialog.Popup className="bridge-modal market-funding-dialog">
+                <header className="bridge-modal-header">
+                  <Dialog.Title>{funding.intent || funding.bridge.pending ? "Transfer status" : "Fund your buy"}</Dialog.Title>
+                  <Dialog.Close disabled={funding.bridge.busy} aria-label="Close funding">×</Dialog.Close>
+                </header>
+                <Dialog.Description className="bridge-modal-description">{selectedPayment.chainId === 4153 ? "Convert to your market’s payment asset." : "Bridge to RISE, then confirm your buy."}</Dialog.Description>
+                <MarketFundingBuy
+                  token={token}
+                  payment={selectedPayment}
+                  outputAsset={usesUsdc ? "USDC" : "ETH"}
+                  marketOpen={
+                    graduatedVenue
+                      ? poolAvailability === "open"
+                      : canBuy && walletCapacity !== 0n
+                  }
+                  onContinue={(value) => {
+                    setFundingOpen(false);
+                    setFundingPayment({
+                      chainId: 4153,
+                      asset: usesUsdc ? "USDC" : "ETH",
+                    });
+                    setPayment("weth");
+                    setAmount(value);
+                  }}
+                />
+
+              </Dialog.Popup>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </div>
       ) : (
         <>
           {(fundedPurchase || completedPurchase) && (
-            <div className="market-funded-purchase" role="status">
-              <strong>
-                {completedPurchase
-                  ? `Purchase complete · ${token.symbol}`
-                  : "Your funds are ready on RISE"}
-              </strong>
-              <p>
-                {completedPurchase
-                  ? "Your purchase is confirmed. Any unspent funds stay in your wallet."
-                  : "Review the current token amount and fees, then confirm your purchase below."}
-              </p>
-              {funding.intent?.purchaseHash && (
-                <a
-                  href={`https://explorer.risechain.com/tx/${funding.intent.purchaseHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View purchase
-                </a>
-              )}
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={() =>
-                  void funding
-                    .release()
-                    .catch((cause: Error) => setActionError(cause.message))
-                }
-              >
-                {completedPurchase ? "Done" : "Keep funds without buying"}
-              </button>
-            </div>
+            <Dialog.Root open={fundingNoticeOpen} onOpenChange={setFundingNoticeOpen}>
+              <Dialog.Trigger className="market-funding-status-trigger">{completedPurchase ? "View purchase" : "Funds ready on RISE"} ↗</Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Backdrop className="bridge-modal-backdrop" />
+                <Dialog.Popup className="bridge-modal">
+                  <header className="bridge-modal-header">
+                    <Dialog.Title>{completedPurchase ? "Purchase complete" : "Funds ready"}</Dialog.Title>
+                    <Dialog.Close aria-label="Close purchase status">×</Dialog.Close>
+                  </header>
+                  <Dialog.Description className="bridge-modal-description">{completedPurchase ? "Your tokens are in your wallet." : "Review the latest quote, then confirm your buy."}</Dialog.Description>
+                  {funding.intent?.purchaseHash && <a className="market-funding-explorer" href={`https://explorer.risechain.com/tx/${funding.intent.purchaseHash}`} target="_blank" rel="noopener noreferrer">View transaction</a>}
+                  {!completedPurchase && <Dialog.Close className="trade-submit buy">Review buy</Dialog.Close>}
+                  <button type="button" className="market-funding-secondary" disabled={isPending} onClick={() => void funding.release().then(() => setFundingNoticeOpen(false)).catch((cause: Error) => setActionError(cause.message))}>{completedPurchase ? "Done" : "Keep funds without buying"}</button>
+                </Dialog.Popup>
+              </Dialog.Portal>
+            </Dialog.Root>
           )}
           {side === "buy" && fundingLocked && !completedPurchase && (
             <p className="market-funding-note">
@@ -863,7 +882,7 @@ export function TradePanel({
                 }}
                 onChange={(event) => setAmount(event.target.value)}
               />
-              {side === "buy" &&
+              {side === "buy" && activeChainId === 4153 ? paymentPicker : side === "buy" &&
               activeChainId !== 4153 &&
               (stablecoinAvailable || stablecoinSelected) ? (
                 <PaymentCurrencySelect
@@ -896,6 +915,7 @@ export function TradePanel({
                 activeChainId === 4153
                   ? () => {
                       setFundingPayment({ chainId: 8453, asset: "ETH" });
+                      setFundingOpen(true);
                       setAmount("0");
                     }
                   : undefined

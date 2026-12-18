@@ -45,7 +45,7 @@ const Arrow = () => (
 );
 const states: Record<string, string> = {
   PENDING: "Waiting for source confirmation",
-  IN_PROGRESS: "Bringing your funds to RISE",
+  IN_PROGRESS: "Transferring to RISE",
   COMPLETED: "Funds arrived on RISE",
   FAILED: "Funding could not complete",
   REFUNDING: "A refund is in progress",
@@ -259,18 +259,18 @@ export function MarketFundingBuy({
             {intent?.phase === "buying"
               ? "Checking your purchase"
               : (states[bridge.status.data?.status ?? ""] ??
-                "Checking your funding transfer")}
+                "Checking transfer")}
           </strong>
           <p>
             {!sameIntent
-              ? "A transfer is already saved for this wallet. Open Funding activity to return to it."
+              ? "A transfer is active. Open Funding activity to view it."
               : intent?.phase === "buying"
                 ? "Check the purchase transaction before buying again. Nothing will be resubmitted automatically."
                 : delivered
                   ? intent?.purpose === "gas"
                     ? "Your ETH is ready for RISE network fees."
-                    : "Review a fresh market quote to finish buying. Your funds are in your wallet."
-                  : "You can leave this market and return. Your transfer stays tracked."}
+                    : "Funds are ready. Review your buy."
+                  : "You can close this. Your transfer stays tracked."}
           </p>
           {bridge.pending && (
             <small>
@@ -314,7 +314,7 @@ export function MarketFundingBuy({
               ? "Switching to RISE…"
               : intent?.purpose === "gas"
                 ? "Continue purchase"
-                : "Review purchase on RISE"}
+                : "Review buy"}
           </button>
         )}
         {intent?.purchaseHash && (
@@ -442,7 +442,7 @@ export function MarketFundingBuy({
         <small>
           {gasOnly
             ? "This step adds ETH to your wallet before the USDC purchase."
-            : "Final token amount is quoted again after funding arrives."}
+            : "Final amount confirmed on RISE."}
         </small>
       </div>
       <div className="market-funding-path">
@@ -455,7 +455,7 @@ export function MarketFundingBuy({
       {needsGas && payment.chainId !== 4153 && (
         <div className="market-funding-gas">
           <strong>A little ETH for RISE fees</strong>
-          <p>Fund network fees first, then continue your USDC purchase here.</p>
+          <p>Add ETH, then continue your buy.</p>
           <button
             type="button"
             onClick={() => {
@@ -481,13 +481,12 @@ export function MarketFundingBuy({
       )}
       {!marketOpen && (
         <p className="market-funding-note">
-          This market is not accepting purchases right now. No funding will be
-          submitted.
+          Buying is unavailable for this market.
         </p>
       )}
       {!bridge.config.isPending && !bridge.enabled && (
         <p className="market-funding-note">
-          Cross-chain funding is unavailable right now.
+          Bridging is unavailable.
         </p>
       )}
       {bridge.unsupportedWallet && (
@@ -534,7 +533,7 @@ export function MarketFundingBuy({
                 : `Bridge & buy ${token.symbol}`}
       </button>
       <div className="market-funding-brand">
-        Funding powered by{" "}
+        Powered by{" "}
         <img
           src="/bungee-wordmark-light.svg"
           className="bridge-brand-light"
@@ -559,7 +558,7 @@ export function MarketFundingBuy({
               <Dialog.Title>
                 {gasOnly
                   ? "Review gas funding"
-                  : `Review funding for ${token.symbol}`}
+                  : `Review transfer`}
               </Dialog.Title>
               <Dialog.Close
                 disabled={bridge.busy}
@@ -571,7 +570,7 @@ export function MarketFundingBuy({
             <Dialog.Description className="bridge-modal-description">
               {gasOnly
                 ? "Add ETH for network fees. Your purchase comes next."
-                : "Fund your wallet, then confirm a fresh purchase on RISE."}
+                : "Transfer to RISE, then confirm your buy."}
             </Dialog.Description>
             {route && (
               <>

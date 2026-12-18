@@ -457,3 +457,153 @@ html[data-theme="dark"] .market-funding-brand .bridge-brand-light {
     max-height: 65dvh;
   }
 }
+.market-payment-trigger {
+  flex-shrink: 0;
+  gap: 14px;
+  text-align: left;
+}
+.market-payment-trigger:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.market-payment-trigger:focus-visible,
+.market-payment-dialog button:focus-visible {
+  outline: 2px solid var(--lime-ink);
+  outline-offset: 3px;
+}
+.bridge-modal.market-payment-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+}
+.market-payment-dialog .bridge-modal-header h2 {
+  font-size: 18px;
+}
+.market-payment-description,
+.market-payment-bridge-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0 14px;
+}
+.market-payment-dialog .market-payment-group {
+  margin: 0;
+  padding: 6px 10px 10px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+button.market-payment-option {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  min-height: 62px;
+}
+button.market-payment-option:hover:not(:disabled) {
+  background: var(--raise);
+}
+button.market-payment-option[aria-pressed="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+}
+button.market-payment-option:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.market-payment-check {
+  width: 16px;
+  color: var(--lime-ink);
+  font-size: 16px;
+  text-align: center;
+}
+.market-payment-other {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.market-payment-disclosure,
+.market-payment-network-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.market-payment-disclosure strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.market-payment-disclosure small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.market-payment-disclosure .market-payment-chevron,
+.market-payment-network-trigger .market-payment-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+[aria-expanded="true"] > .market-payment-chevron {
+  transform: rotate(180deg);
+}
+.market-payment-disclosure:hover,
+.market-payment-network-trigger:hover {
+  background: var(--surface);
+}
+.market-payment-network-trigger {
+  font-size: 12px;
+  min-height: 46px;
+}
+.market-payment-network-trigger img {
+  border-radius: 50%;
+}
+.market-payment-bridge-note {
+  margin: 6px 10px 10px;
+  font-size: 11px;
+}
+.market-payment-network + .market-payment-network {
+  margin-top: 4px;
+}
+.market-funding-entry {
+  display: grid;
+  gap: 16px;
+}
+.market-funding-entry > .trade-submit {
+  width: 100%;
+}
+.market-funding-dialog .trade-submit {
+  width: 100%;
+}
+.market-funding-status-trigger {
+  background: transparent;
+  border: 0;
+  padding: 8px 0;
+  color: var(--lime-ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+@media (max-width: 400px) {
+  .amount-shell:has(.market-payment-trigger) {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .amount-shell .market-payment-trigger {
+    gap: 8px;
+    padding: 8px;
+  }
+  .amount-shell .market-payment-trigger .bridge-asset {
+    gap: 7px;
+  }
+}
