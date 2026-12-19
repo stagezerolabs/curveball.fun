@@ -62,4 +62,21 @@ describe("unified Fastify server", () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Invalid request origin." });
   });
+
+  test("limits same-origin uploads before they can exhaust storage", async () => {
+    let response;
+    for (let index = 0; index < 31; index += 1) {
+      const body = new FormData();
+      body.set("kind", "invalid");
+      response = await fetch(`${baseUrl}/api/artwork`, {
+        method: "POST",
+        headers: { Origin: baseUrl },
+        body,
+      });
+      await response.text();
+      if (index < 30) expect(response.status).not.toBe(429);
+    }
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
 });

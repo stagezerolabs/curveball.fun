@@ -1,7 +1,11 @@
 import { MAX_ARTWORK_BYTES } from "../src/lib/artworkRules.js";
 import { normalizeLaunchDetails } from "../src/lib/launchDetails.js";
+import {
+  ArtworkStorageError,
+  filebaseConfiguration,
+  uploadFilebase,
+} from "../services/backend/src/web/filebaseUpload.mjs";
 
-const PINATA_UPLOAD_URL = "https://uploads.pinata.cloud/v3/files";
 const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{20,})$/i;
 
 function json(body, status = 200) {
@@ -33,22 +37,13 @@ function imageType(bytes) {
   return null;
 }
 
-async function pinFile(file, jwt, signal) {
-  const form = new FormData();
-  form.set("network", "public");
-  form.set("file", file);
-  const response = await fetch(PINATA_UPLOAD_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${jwt}` },
-    body: form,
-    signal,
+function uploadFailure(error, fallback) {
+  console.warn("Artwork publishing failed", {
+    status: error instanceof ArtworkStorageError ? error.status : 502,
   });
-  if (!response.ok) throw new Error("Pinata upload failed.");
-  const result = await response.json();
-  const cid = result?.data?.cid;
-  if (typeof cid !== "string" || !CID.test(cid))
-    throw new Error("Pinata did not return a valid CID.");
-  return cid;
+  return error instanceof ArtworkStorageError
+    ? json({ error: error.message }, error.status)
+    : json({ error: fallback }, 502);
 }
 
 export async function POST(request) {
@@ -60,8 +55,13 @@ export async function POST(request) {
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_ARTWORK_BYTES + 100_000)
     return json({ error: "Artwork is too large." }, 413);
-  const jwt = process.env.PINATA_JWT?.trim();
-  if (!jwt)
+  let storage;
+  try {
+    storage = filebaseConfiguration();
+  } catch (error) {
+    return uploadFailure(error, "Artwork publishing is not configured yet.");
+  }
+  if (!storage)
     return json({ error: "Artwork publishing is not configured yet." }, 503);
 
   let form;
@@ -88,14 +88,14 @@ export async function POST(request) {
     if (!type || type !== file.type)
       return json({ error: "Use a PNG, JPEG, or WebP image." }, 400);
     try {
-      const cid = await pinFile(
+      const cid = await uploadFilebase(
         new File([bytes], `artwork.${type.split("/")[1]}`, { type }),
-        jwt,
+        storage,
         request.signal,
       );
       return json({ cid });
-    } catch {
-      return json({ error: "Artwork upload failed. Try again." }, 502);
+    } catch (error) {
+      return uploadFailure(error, "Artwork upload failed. Try again.");
     }
   }
   if (kind === "metadata") {
@@ -147,10 +147,10 @@ export async function POST(request) {
         "metadata.json",
         { type: "application/json" },
       );
-      const cid = await pinFile(metadataFile, jwt, request.signal);
+      const cid = await uploadFilebase(metadataFile, storage, request.signal);
       return json({ uri: `ipfs://${cid}` });
-    } catch {
-      return json({ error: "Token metadata upload failed. Try again." }, 502);
+    } catch (error) {
+      return uploadFailure(error, "Token metadata upload failed. Try again.");
     }
   }
   return json({ error: "Invalid artwork upload." }, 400);

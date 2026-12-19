@@ -3,19 +3,22 @@ import { pool } from "../platform/db.mjs";
 import { traceBackendTask } from "../platform/instrument.mjs";
 import { readLaunchDetails } from "../../../../src/lib/launchDetails.js";
 
-const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{20,})(\/[^\s]*)?$/i;
+const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{20,})(\/[^\s?#]*)?$/i;
 const MAX_METADATA_BYTES = 256 * 1024;
+const PUBLIC_IPFS_GATEWAY = "https://ipfs.filebase.io/ipfs/";
+const LEGACY_METADATA_HOSTS = new Set(["ipfs.filebase.io", "gateway.pinata.cloud"]);
 
-function publicUrl(uri, enforceHost = false) {
+function publicUrl(uri, enforceHost = false, gateway = config.ipfsGateway) {
   if (typeof uri !== "string" || !uri) return null;
   if (uri.startsWith("ipfs://")) {
     const path = uri.slice(7);
-    return CID.test(path) ? `${config.ipfsGateway}${path}` : null;
+    return CID.test(path) ? `${gateway}${path}` : null;
   }
   try {
     const parsed = new URL(uri);
-    if (parsed.protocol !== "https:") return null;
-    if (enforceHost && !config.metadataHosts.has(parsed.hostname.toLowerCase()))
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    if (enforceHost && !config.metadataHosts.has(parsed.hostname.toLowerCase()) &&
+        !LEGACY_METADATA_HOSTS.has(parsed.hostname.toLowerCase()))
       return null;
     return parsed.toString();
   } catch {
@@ -27,15 +30,31 @@ function shortString(value, maximum) {
   return typeof value === "string" ? value.trim().slice(0, maximum) : null;
 }
 
-async function fetchMetadata(uri) {
+export async function fetchMetadata(uri) {
   const url = publicUrl(uri, true);
   if (!url) return null;
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok)
-    throw new Error(`Metadata request failed (${response.status}).`);
+  const gateways = uri.startsWith("ipfs://")
+    ? [...new Set([config.ipfsGateway, PUBLIC_IPFS_GATEWAY])]
+    : [config.ipfsGateway];
+  let response;
+  let resolvedGateway;
+  for (const gateway of gateways) {
+    try {
+      response = await fetch(publicUrl(uri, true, gateway), {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (response.ok) {
+        resolvedGateway = gateway;
+        break;
+      }
+      await response.body?.cancel();
+    } catch (error) {
+      if (gateway === gateways.at(-1)) throw error;
+    }
+  }
+  if (!resolvedGateway)
+    throw new Error(`Metadata request failed (${response?.status || "unavailable"}).`);
   const declaredSize = Number(response.headers.get("content-length") || 0);
   if (declaredSize > MAX_METADATA_BYTES)
     throw new Error("Metadata document is too large.");
@@ -47,7 +66,7 @@ async function fetchMetadata(uri) {
     throw new Error("Metadata must be a JSON object.");
   return {
     name: shortString(value.name, 120),
-    imageUrl: publicUrl(value.image, true),
+    imageUrl: publicUrl(value.image, true, resolvedGateway),
     ...readLaunchDetails(value),
   };
 }

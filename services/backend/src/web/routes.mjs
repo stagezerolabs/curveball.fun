@@ -3,6 +3,7 @@ import { resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import { POST as uploadArtwork } from "../../../../api/artwork.js";
+import { clientAddress } from "../api/transport/clientAddress.mjs";
 
 const defaultDistRoot = fileURLToPath(
   new URL("../../../../dist/", import.meta.url),
@@ -44,6 +45,7 @@ export async function registerWebRoutes(
   { distRoot = defaultDistRoot } = {},
 ) {
   const root = resolve(distRoot);
+  const artworkRequests = new Map();
   app.addHook("onSend", async (_request, reply, payload) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("X-Frame-Options", "DENY");
@@ -69,6 +71,24 @@ export async function registerWebRoutes(
         headers: request.headers,
         body: request.method === "POST" ? request.body : undefined,
       });
+      if (request.method === "POST" &&
+          webRequest.headers.get("origin") === new URL(webRequest.url).origin) {
+        const now = Date.now();
+        for (const [key, bucket] of artworkRequests) {
+          if (bucket.expires <= now) artworkRequests.delete(key);
+        }
+        const key = clientAddress(request.raw, process.env.SOCIAL_TRUST_PROXY_CLIENT_IP === "1");
+        const bucket = artworkRequests.get(key) || { count: 0, expires: now + 60_000 };
+        if (bucket.count >= 30)
+          return reply.code(429)
+            .header("Cache-Control", "no-store")
+            .header("Retry-After", String(Math.max(1, Math.ceil((bucket.expires - now) / 1000))))
+            .send({ error: "Too many uploads. Try again shortly." });
+        bucket.count += 1;
+        artworkRequests.set(key, bucket);
+        if (artworkRequests.size > 10_000)
+          artworkRequests.delete(artworkRequests.keys().next().value);
+      }
       const response = await uploadArtwork(webRequest);
       reply.code(response.status);
       for (const [name, value] of response.headers) reply.header(name, value);

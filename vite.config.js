@@ -18,6 +18,14 @@ function publicEnvFrom(path) {
 }
 
 export default defineConfig(({ mode }) => {
+  // Only this public URL is exposed; Filebase credentials stay server-side.
+  const gateway = (process.env.SOCIAL_IPFS_GATEWAY || loadEnv(
+    mode, process.cwd(), "SOCIAL_IPFS_GATEWAY",
+  ).SOCIAL_IPFS_GATEWAY || "https://gateway.pinata.cloud/ipfs/").trim();
+  const gatewayUrl = new URL(gateway);
+  if (gatewayUrl.protocol !== "https:" || gatewayUrl.username ||
+      gatewayUrl.password || gatewayUrl.search || gatewayUrl.hash)
+    throw new Error("SOCIAL_IPFS_GATEWAY must be a public HTTPS gateway URL.");
   if (mode === "production") {
     // Read only the production file and explicit build args. Vite's normal
     // loadEnv also reads the root .env, which can contain testnet values.
@@ -119,16 +127,17 @@ export default defineConfig(({ mode }) => {
     }
   }
   return {
+    define: {
+      "import.meta.env.VITE_IPFS_GATEWAY": JSON.stringify(gateway.replace(/\/?$/, "/")),
+    },
     plugins: [
       react(),
       {
         name: "local-artwork-upload",
         configureServer(server) {
-          process.env.PINATA_JWT ||= loadEnv(
-            mode,
-            process.cwd(),
-            "PINATA_JWT",
-          ).PINATA_JWT;
+          const filebaseEnv = loadEnv(mode, process.cwd(), "FILEBASE_");
+          for (const [key, value] of Object.entries(filebaseEnv))
+            process.env[key] ??= value;
           server.middlewares.use("/api/artwork", async (req, res) => {
             try {
               const chunks = [];

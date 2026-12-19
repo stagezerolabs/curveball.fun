@@ -2,7 +2,15 @@ import { readLaunchDetails } from "./launchDetails.js";
 
 const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{20,})(\/[^\s?#]*)?$/i;
 const MAX_METADATA_BYTES = 32_000;
-const TRUSTED_CONTENT_HOSTS = new Set(["gateway.pinata.cloud"]);
+const PUBLIC_IPFS_GATEWAY = "https://ipfs.filebase.io/ipfs/";
+const IPFS_GATEWAY = (
+  import.meta.env.VITE_IPFS_GATEWAY || "https://gateway.pinata.cloud/ipfs/"
+).replace(/\/?$/, "/");
+const TRUSTED_CONTENT_HOSTS = new Set([
+  "gateway.pinata.cloud",
+  "ipfs.filebase.io",
+  new URL(IPFS_GATEWAY).hostname.toLowerCase(),
+]);
 const cache = new Map<
   string,
   Promise<
@@ -39,14 +47,14 @@ async function readMetadata(response: Response): Promise<unknown> {
   }
 }
 
-export function publicContentUrl(uri: string): string | null {
+export function publicContentUrl(uri: string, gateway = IPFS_GATEWAY): string | null {
   if (uri.startsWith("ipfs://")) {
     const path = uri.slice(7);
-    return CID.test(path) ? `https://gateway.pinata.cloud/ipfs/${path}` : null;
+    return CID.test(path) ? `${gateway}${path}` : null;
   }
   try {
     const url = new URL(uri);
-    return url.protocol === "https:" &&
+    return url.protocol === "https:" && !url.username && !url.password &&
       TRUSTED_CONTENT_HOSTS.has(url.hostname.toLowerCase())
       ? url.href
       : null;
@@ -61,21 +69,30 @@ async function tokenMetadata(uri: string) {
   const metadataUrl = publicContentUrl(uri);
   if (!metadataUrl) return Promise.resolve(null);
   const request = (async () => {
-    try {
-      const response = await fetch(metadataUrl, {
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (!response.ok) return null;
-      const metadata = await readMetadata(response);
-      if (!metadata || typeof metadata !== "object") return null;
-      const image = "image" in metadata ? metadata.image : null;
-      return {
-        image: typeof image === "string" ? publicContentUrl(image) : null,
-        ...readLaunchDetails(metadata),
-      };
-    } catch {
-      return null;
+    const gateways = uri.startsWith("ipfs://")
+      ? [...new Set([IPFS_GATEWAY, PUBLIC_IPFS_GATEWAY])]
+      : [IPFS_GATEWAY];
+    for (const gateway of gateways) {
+      try {
+        const response = await fetch(publicContentUrl(uri, gateway)!, {
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          continue;
+        }
+        const metadata = await readMetadata(response);
+        if (!metadata || typeof metadata !== "object") return null;
+        const image = "image" in metadata ? metadata.image : null;
+        return {
+          image: typeof image === "string" ? publicContentUrl(image, gateway) : null,
+          ...readLaunchDetails(metadata),
+        };
+      } catch {
+        continue;
+      }
     }
+    return null;
   })();
   cache.set(uri, request);
   void request.then((value) => {

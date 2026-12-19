@@ -153,7 +153,8 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
     null,
   );
   const [imageRetry, setImageRetry] = useState(0);
-  const [metadataRetry, setMetadataRetry] = useState(0);
+  const metadataController = useRef<AbortController | null>(null);
+  const submittingMetadata = useRef(false);
   const [imageError, setImageError] = useState("");
   const { address } = useAccount();
   const { ready: walletReady, authenticated, login } = useWalletAuth();
@@ -344,59 +345,12 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
     new TextEncoder().encode(nameForMetadata).length <= 64 &&
     /^[A-Z0-9]{1,12}$/.test(symbolForMetadata) &&
     launchDetails.value !== null;
+  const currentArtwork = useRef({ file: artworkFile, detailsKey: metadataDetailsKey });
+  currentArtwork.current = { file: artworkFile, detailsKey: metadataDetailsKey };
   useEffect(() => {
-    if (!artworkFile || !imageCid || !metadataDetailsValid) return;
-    const controller = new AbortController();
-    let active = true;
-    setMetadataUpload({
-      file: artworkFile,
-      detailsKey: metadataDetailsKey,
-      status: "publishing",
-    });
-    const timer = window.setTimeout(() => {
-      console.log("Publishing token metadata to IPFS…");
-      void publishTokenMetadata(imageCid, {
-        name: nameForMetadata,
-        symbol: symbolForMetadata,
-        ...(launchDetails.value ?? {}),
-        signal: controller.signal,
-      })
-        .then((uri: string) => {
-          if (active) {
-            console.log("Token metadata published to IPFS.");
-            setMetadataUpload({
-              file: artworkFile,
-              detailsKey: metadataDetailsKey,
-              status: "ready",
-              uri,
-            });
-          }
-        })
-        .catch((cause: unknown) => {
-          if (active && !controller.signal.aborted)
-            setMetadataUpload({
-              file: artworkFile,
-              detailsKey: metadataDetailsKey,
-              status: "error",
-              error:
-                cause instanceof Error
-                  ? cause.message
-                  : "Token metadata upload failed. Try again.",
-            });
-        });
-    }, 400);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [
-    artworkFile,
-    imageCid,
-    metadataDetailsValid,
-    metadataDetailsKey,
-    metadataRetry,
-  ]);
+    setMetadataUpload(null);
+    return () => metadataController.current?.abort();
+  }, [artworkFile, metadataDetailsKey]);
   const publishedUri =
     artworkFile &&
     metadataUpload?.file === artworkFile &&
@@ -410,15 +364,15 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
       ? "uploading"
       : imageUpload.status === "error"
         ? "error"
-        : !metadataDetailsValid
-          ? "waiting"
-          : metadataUpload?.file !== artworkFile ||
-              metadataUpload.detailsKey !== metadataDetailsKey ||
-              metadataUpload.status === "publishing"
-            ? "publishing"
-            : metadataUpload.status === "error"
-              ? "error"
-              : "ready";
+        : metadataUpload?.file === artworkFile &&
+            metadataUpload.detailsKey === metadataDetailsKey &&
+            metadataUpload.status === "publishing"
+          ? "publishing"
+          : metadataUpload?.file === artworkFile &&
+              metadataUpload.detailsKey === metadataDetailsKey &&
+              metadataUpload.status === "error"
+            ? "error"
+            : "ready";
   const artworkStatusMessage =
     artworkStatus === "error"
       ? imageUpload?.status === "error"
@@ -497,6 +451,9 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
       : undefined;
   const formReady =
     !imageError &&
+    Boolean(imageCid) &&
+    metadataDetailsValid &&
+    artworkStatus !== "publishing" &&
     funding?.canFund === true &&
     (initialBuyWei === 0n ||
       (firstBuyLimitWei !== undefined &&
@@ -507,11 +464,14 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
       symbol: draftSymbol,
       initialBuy: draftInitialBuy,
       launchFee: launchFeeCap,
-      artworkUri: publishedUri,
+      artworkUri: imageCid ? `ipfs://${imageCid}` : "",
       taxPercent: draftTaxPercent,
       taxCapBps: creatorTaxCapBps,
     });
-  const submitLaunch = (event: React.FormEvent<HTMLFormElement>) => {
+  const submitLaunch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const submittedForm = event.currentTarget;
+    if (submittingMetadata.current) return;
     if (
       !formReady ||
       !canCreate ||
@@ -533,7 +493,52 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
       return;
     }
     feeReviewConfirmed.current = false;
-    void create(event);
+    if (!artworkFile || !imageCid) return;
+    const file = artworkFile;
+    const detailsKey = metadataDetailsKey;
+    const formSnapshot = () => JSON.stringify(
+      Array.from(new FormData(submittedForm).entries()).filter(([key]) => key !== "uri"),
+    );
+    const snapshot = formSnapshot();
+    const controller = new AbortController();
+    metadataController.current = controller;
+    submittingMetadata.current = true;
+    try {
+      let uri = publishedUri;
+      if (!uri) {
+        setMetadataUpload({ file, detailsKey, status: "publishing" });
+        uri = await publishTokenMetadata(imageCid, {
+          name: nameForMetadata,
+          symbol: symbolForMetadata,
+          ...(launchDetails.value ?? {}),
+          signal: controller.signal,
+        });
+      }
+      if (controller.signal.aborted ||
+          currentArtwork.current.file !== file ||
+          currentArtwork.current.detailsKey !== detailsKey) return;
+      setMetadataUpload({ file, detailsKey, status: "ready", uri });
+      if (snapshot !== formSnapshot()) return;
+      const uriInput = submittedForm.elements.namedItem("uri");
+      if (!(uriInput instanceof HTMLInputElement)) return;
+      uriInput.value = uri;
+      await create({
+        ...event,
+        preventDefault: () => event.preventDefault(),
+        currentTarget: submittedForm,
+      });
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setMetadataUpload({
+          file,
+          detailsKey,
+          status: "error",
+          error: cause instanceof Error ? cause.message : "Token metadata upload failed. Try again.",
+        });
+      }
+    } finally {
+      submittingMetadata.current = false;
+    }
   };
 
   const selectImage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -565,7 +570,6 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
       setImageRetry((attempt) => attempt + 1);
     } else {
       setMetadataUpload(null);
-      setMetadataRetry((attempt) => attempt + 1);
     }
   };
   const removeImage = () => {
