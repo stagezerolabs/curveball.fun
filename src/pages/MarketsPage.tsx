@@ -171,28 +171,19 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
     const client = publicClient as unknown as CreatorTokenClient | undefined;
     const refresh = () => {
       if (document.visibilityState === "visible")
-        void loadMarkets(client).catch(() => undefined);
+        void loadMarkets(client, { force: true }).catch(() => undefined);
     };
-    refresh();
+    void loadMarkets(client).catch(() => undefined);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    const timer = socialApiConfigured || awaitingPool
+      ? window.setInterval(refresh, 15_000)
+      : undefined;
     return () => {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
     };
-  }, [loadMarkets, publicClient]);
-
-  useEffect(() => {
-    if (!awaitingPool) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadMarkets(
-          publicClient as unknown as CreatorTokenClient | undefined,
-          { force: true },
-        ).catch(() => undefined);
-      }
-    }, 15_000);
-    return () => window.clearInterval(timer);
   }, [awaitingPool, loadMarkets, publicClient]);
 
   function changePage(nextPage: number) {
@@ -292,7 +283,7 @@ export function MarketsPage({ navigate }: { navigate: Navigate }) {
                   { force: true },
                 ).catch(() => undefined)
               }
-              disabled={loading || !publicClient}
+              disabled={loading || (!publicClient && !socialApiConfigured)}
               aria-label={loading ? "Refreshing markets" : "Refresh markets"}
               aria-busy={loading}
               title="Refresh markets"

@@ -74,16 +74,16 @@ export function useCurveTapeStats() {
     queryKey: ["market-tape", activeChainId, token],
     queryFn: ({ signal }) => fetchMarketTapeStats(token ?? zeroAddress, signal),
     enabled: Boolean(token && token !== zeroAddress && socialApiBaseUrl),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
     retry: 1,
   });
   const marketQuery = useQuery({
     queryKey: ["curve-tape-market", activeChainId, token],
     queryFn: ({ signal }) => fetchMarket(token ?? zeroAddress, signal),
     enabled: Boolean(token && token !== zeroAddress && socialApiBaseUrl),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
     retry: 1,
   });
   return query.data

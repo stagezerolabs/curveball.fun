@@ -145,14 +145,26 @@ export function MarketPage({
 
   useEffect(() => {
     if (!address) return;
-    void loadToken(
-      publicClient as unknown as CreatorTokenClient | undefined,
-      address,
-    ).catch(() => undefined);
-  }, [address, loadToken, publicClient]);
+    const client = publicClient as unknown as CreatorTokenClient | undefined;
+    const refresh = () => {
+      if (document.visibilityState === "visible")
+        void loadToken(client, address, { force: true }).catch(() => undefined);
+    };
+    void loadToken(client, address).catch(() => undefined);
+    if (!backendEnabled) return;
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [address, backendEnabled, loadToken, publicClient]);
 
   useEffect(() => {
     if (
+      backendEnabled ||
       !address ||
       !resolvedToken?.factory ||
       !resolvedToken.supply ||
@@ -174,14 +186,6 @@ export function MarketPage({
       if (checking || document.visibilityState !== "visible") return;
       checking = true;
       try {
-        if (backendEnabled) {
-          await loadToken(
-            publicClient as unknown as CreatorTokenClient | undefined,
-            address,
-            { force: true },
-          );
-          return;
-        }
         if (!publicClient) return;
         const market = marketFields(
           await readMarket(
@@ -258,7 +262,7 @@ export function MarketPage({
         navigate={navigate}
         marketCapChange={marketCapChange}
         activityStats={activityStats[key]}
-        poolPrice={pool.price}
+        poolPrice={backendEnabled ? resolvedToken.price : pool.price}
       />
 
       <div className="market-workspace">

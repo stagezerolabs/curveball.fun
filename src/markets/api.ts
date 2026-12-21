@@ -42,6 +42,27 @@ type TradeRow = {
   followerCount: number;
 };
 
+type PreviewPage = {
+  items: Array<{
+    tokenAddress: Address;
+    policy: { totalSupply: string | null };
+    metrics: {
+      tradeCount: number;
+      uniqueTraderCount: number;
+      recentGrossQuoteVolume: string;
+      buyQuoteVolume24h?: string;
+      sellQuoteVolume24h?: string;
+      activeWallets24h?: number;
+      latestTradeAt?: string | null;
+      athPriceX18: string | null;
+      change1hBps: number | null;
+      change6hBps: number | null;
+      change24hBps: number | null;
+    };
+  }>;
+  nextCursor: string | null;
+};
+
 type MarketRow = {
   factoryAddress: Address;
   quoteSymbol?: string;
@@ -77,7 +98,7 @@ type MarketRow = {
     buybackFeeShareBps: number | null;
     creatorTaxBps: number | null;
   };
-  metrics: {
+  metrics: PreviewPage["items"][number]["metrics"] & {
     virtualQuote: string | null;
     virtualToken: string | null;
     sold: string;
@@ -109,7 +130,7 @@ export function tokenSupply(token: Token) {
   return null;
 }
 
-async function marketRowToToken(row: MarketRow): Promise<Token> {
+export async function marketRowToToken(row: MarketRow): Promise<Token> {
   const supply = row.policy.totalSupply ? BigInt(row.policy.totalSupply) : null;
   const curveSupply = row.policy.curveSupply
     ? BigInt(row.policy.curveSupply)
@@ -132,7 +153,7 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
       ? Number(formatUnits(terminalVirtualQuote, quoteDecimals)) /
         Number(formatEther(terminalVirtualToken))
       : null;
-  return {
+  const token: Token = {
     address: getAddress(row.tokenAddress),
     factory: getAddress(row.factoryAddress || launchpadAddress!),
     name: row.name,
@@ -191,6 +212,8 @@ async function marketRowToToken(row: MarketRow): Promise<Token> {
     quoteSymbol: row.quoteSymbol ?? "WETH",
     quoteDecimals,
   };
+  token.previewStats = marketPreviewStatsFromRows([token], [row])[token.address.toLowerCase()];
+  return token;
 }
 
 async function fetchMarketsForQuote(quote: "weth" | "usdc", signal?: AbortSignal): Promise<Token[]> {
@@ -404,42 +427,10 @@ export function candlePriceChange(
     : null;
 }
 
-export async function fetchMarketPreviewStats(
+export function marketPreviewStatsFromRows(
   tokens: readonly Token[],
-  signal?: AbortSignal,
-): Promise<MarketPreviewStatsByToken> {
-  type PreviewPage = {
-    items: Array<{
-      tokenAddress: Address;
-      policy: { totalSupply: string | null };
-      metrics: {
-        tradeCount: number;
-        uniqueTraderCount: number;
-        recentGrossQuoteVolume: string;
-        buyQuoteVolume24h?: string;
-        sellQuoteVolume24h?: string;
-        activeWallets24h?: number;
-        latestTradeAt?: string | null;
-        athPriceX18: string | null;
-        change1hBps: number | null;
-        change6hBps: number | null;
-        change24hBps: number | null;
-      };
-    }>;
-    nextCursor: string | null;
-  };
-  const items: PreviewPage["items"] = [];
-  const quotes = new Set(tokens.map((token) => token.quoteSymbol === "USDC.e" ? "usdc" : "weth"));
-  await Promise.all([...quotes].map(async (quote) => {
-    let cursor: string | null = null;
-    do {
-      const query = new URLSearchParams({ tab: "all", limit: "50", quote });
-      if (cursor) query.set("cursor", cursor);
-      const page: PreviewPage = await request(`/v1/markets?${query}`, signal);
-      items.push(...page.items);
-      cursor = page.nextCursor;
-    } while (cursor);
-  }));
+  items: PreviewPage["items"],
+): MarketPreviewStatsByToken {
   const byAddress = new Map(
     items.map((item) => [item.tokenAddress.toLowerCase(), item]),
   );

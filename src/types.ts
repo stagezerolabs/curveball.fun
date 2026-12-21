@@ -1,3 +1,4 @@
+import type { MarketPreviewStats } from "./lib/marketPreviewStats";
 import type { Address } from "viem";
 import type { MarketLifecycle } from "./sdk/sdk";
 
@@ -23,6 +24,7 @@ export type Token = {
   buybackShareBps?: number | null;
   createdBlock?: string;
   createdAt: string;
+  previewStats?: MarketPreviewStats;
   price?: number | null;
   targetPrice?: number | null;
   graduationTargetWeth?: string | null;

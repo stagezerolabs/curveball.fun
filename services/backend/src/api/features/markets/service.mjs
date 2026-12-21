@@ -1,3 +1,5 @@
+import { createPublicClient, http } from "viem";
+import { createMarketValuator } from "./currentValuation.mjs";
 import { pool } from "../../../platform/db.mjs";
 import { config } from "../../../platform/config.mjs";
 import {
@@ -8,6 +10,12 @@ import {
 } from "../../transport/params.mjs";
 import { pulseGraph } from "../pulse/pulse.mjs";
 import { aggregateUsdCandles, historicalQuoteRates } from "./valuation.mjs";
+
+const valueMarket = createMarketValuator({
+  client: createPublicClient({
+    transport: http(config.rpcUrl, { batch: true, timeout: 2_500, retryCount: 0 }),
+  }),
+});
 
 const zeroAddress = "0x0000000000000000000000000000000000000000";
 const burnAddress = "0x000000000000000000000000000000000000dead";
@@ -169,7 +177,7 @@ export async function markets(url) {
   const rows = hasMore ? result.rows.slice(0, limit) : result.rows;
   const last = rows.at(-1);
   return {
-    items: rows.map(shapeMarket),
+    items: await Promise.all(rows.map((row) => valueMarket(shapeMarket(row)))),
     nextCursor:
       hasMore && last
         ? encodeCursor({
@@ -197,7 +205,7 @@ export async function market(address) {
   );
   if (!result.rows[0])
     throw Object.assign(new Error("Market not found."), { status: 404 });
-  return shapeMarket(result.rows[0]);
+  return valueMarket(shapeMarket(result.rows[0]));
 }
 
 const socialFields = ["website", "xUrl", "telegramUrl", "discordUrl"];

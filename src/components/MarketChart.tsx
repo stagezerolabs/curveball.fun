@@ -221,23 +221,22 @@ export function MarketChart({
   const [rpcError, setRpcError] = useState("");
   const [themeVersion, setThemeVersion] = useState(0);
   const [hover, setHover] = useState<MarketCandle | null>(null);
-  // refreshKey deliberately excluded from the keys: the market status poll ticks
-  // it every 10s, and including it re-downloaded 2,000 candles and re-triggered
-  // the chart rebuild on every tick. The refetch intervals keep data fresh.
-  const backendCandles = useQuery({
-    queryKey: ["markets", "candles", token.address, interval],
-    queryFn: ({ signal }) => fetchMarketCandles(token, interval, signal),
-    enabled: backendEnabled,
-    staleTime: 8_000,
-    refetchInterval: 10_000,
-  });
+  // Keep refreshKey out of the keys so market polling preserves the chart.
+  // Once USD history is available, stop polling the unused quote candles.
   const historicalFdv = useQuery({
     queryKey: ["markets", "fdv-candles", token.address, interval],
     queryFn: ({ signal }) => fetchMarketFdvCandles(token, interval, signal),
     enabled: backendEnabled,
-    staleTime: 45_000,
-    refetchInterval: 60_000,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
     retry: false,
+  });
+  const backendCandles = useQuery({
+    queryKey: ["markets", "candles", token.address, interval],
+    queryFn: ({ signal }) => fetchMarketCandles(token, interval, signal),
+    enabled: backendEnabled && !historicalFdv.data?.length,
+    staleTime: 8_000,
+    refetchInterval: 10_000,
   });
   const backendTrades = useQuery({
     queryKey: ["markets", "trades", token.address],
@@ -261,10 +260,10 @@ export function MarketChart({
     : rpcCandles;
   const trades = backendEnabled ? (backendTrades.data?.items ?? []) : rpcTrades;
   const loading = backendEnabled
-    ? backendCandles.isPending || backendTrades.isPending
+    ? (!candles.length && (backendCandles.isPending || historicalFdv.isPending)) || backendTrades.isPending
     : rpcLoading;
   const error = backendEnabled
-    ? backendCandles.error || backendTrades.error
+    ? (!showingUsd && backendCandles.error) || backendTrades.error
     : rpcError;
 
   useEffect(() => {
@@ -403,10 +402,10 @@ export function MarketChart({
         <header className="market-chart-head">
           <dl
             className="market-chart-ohlc"
-            aria-label="FDV and volume"
+            aria-label="Candle close FDV and volume"
           >
             <div>
-              <dt>FDV</dt>
+              <dt>Candle FDV</dt>
               <dd>
                 {showingUsd ? (
                   hover ? formatCompactUsd(hover.close) : "—"
