@@ -12,12 +12,14 @@ import type {
   LeaderboardSnapshot,
   Notification,
   NotificationPreferences,
+  RealizedPnlResponse,
   PulsePeriod,
   PulseResponse,
   PulseScope,
   SocialTrade,
   TraderProfile,
 } from "./types";
+import type { StrategyMonitoring } from "../strategy/monitoring/model";
 import type { MarketSocialLinks } from "../markets/socialLinks";
 const ACTIVE_WALLET_HEADER = "X-Curveball-Wallet-Address";
 
@@ -178,6 +180,15 @@ export const socialApi = {
       ),
     };
   },
+  async realizedPnl(address: Address) {
+    const result = await api<RealizedPnlResponse>(`/v1/profiles/${address}/realized-pnl`);
+    return {
+      ...result,
+      items: result.items.filter(
+        (item) => !isHiddenMarketAddress(item.tokenAddress),
+      ),
+    };
+  },
   follow(address: Address, following: boolean) {
     return api<{ following: boolean }>(`/v1/follows/${address}`, {
       method: following ? "POST" : "DELETE",
@@ -205,6 +216,9 @@ export const socialApi = {
       method: "POST",
       body: { tradeId, active },
     });
+  },
+  strategyMonitoring() {
+    return api<StrategyMonitoring>(`/v1/admin/strategy/monitoring`);
   },
   moderationReports(
     status: "open" | "reviewing" | "actioned" | "dismissed" | "all" = "open",

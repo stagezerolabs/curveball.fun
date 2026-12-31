@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { config } from "../platform/config.mjs";
 import { pool } from "../platform/db.mjs";
 import { startIndexer } from "../indexing/indexer.mjs";
+import { startStrategyCollectors } from "../strategy/runtime.mjs";
 import { startMetadataWorker } from "../workers/metadata.mjs";
 import { createSocialServer } from "../api/server.mjs";
 import { registerWebRoutes } from "../web/routes.mjs";
@@ -35,6 +36,13 @@ const stopMetadataWorker = startMetadataWorker({
   },
 });
 
+const stopStrategyCollectors = startStrategyCollectors({
+  onError: (error) => {
+    captureBackendException(error, "strategy-collector");
+    console.error("Strategy collector error", error);
+  },
+});
+
 await server.listen({ port: config.port, host: "0.0.0.0" });
 console.log(`Curveball backend listening on :${config.port}`);
 
@@ -48,6 +56,7 @@ async function shutdown(signal) {
   try {
     stopIndexer();
     stopMetadataWorker();
+    await stopStrategyCollectors();
     server.closeEventStreams();
     await server.close();
     await pool.end();

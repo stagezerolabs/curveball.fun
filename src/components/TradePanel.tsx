@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { InlineArrow } from "./ArrowIcon";
 import { Dialog } from "@base-ui/react/dialog";
 import { useWalletAuth } from "../lib/useWalletAuth";
 import type { MouseEvent, ReactNode } from "react";
@@ -665,7 +666,7 @@ export function TradePanel({
         <>
           {(fundedPurchase || completedPurchase) && (
             <Dialog.Root open={fundingNoticeOpen} onOpenChange={setFundingNoticeOpen}>
-              <Dialog.Trigger className="market-funding-status-trigger">{completedPurchase ? "View purchase" : "Funds ready on RISE"} ↗</Dialog.Trigger>
+              <Dialog.Trigger className="market-funding-status-trigger">{completedPurchase ? "View purchase" : "Funds ready on RISE"} <InlineArrow /></Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Backdrop className="bridge-modal-backdrop" />
                 <Dialog.Popup className="bridge-modal">

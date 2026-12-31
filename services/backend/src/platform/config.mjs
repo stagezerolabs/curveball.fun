@@ -1,4 +1,5 @@
 import { getAddress, isAddress } from "viem";
+import { existsSync, readFileSync } from "node:fs";
 import { rulesForProfile } from "../analytics/leaderboardRules.mjs";
 
 function required(name) {
@@ -69,26 +70,67 @@ const deployments = [
   { address: getAddress(launchpad), deploymentBlock, kind: "weth", quoteToken: "0x4200000000000000000000000000000000000006", quoteSymbol: "WETH", quoteDecimals: 18 },
   ...(usdcLaunchpad ? [{ address: getAddress(usdcLaunchpad), deploymentBlock: BigInt(usdcDeploymentBlock), kind: "usdc", quoteToken: "0xe436820ba0C69702c1d3E601d421c0eF38262739", quoteSymbol: "USDC.e", quoteDecimals: 6 }] : []),
 ];
+const socialChainId = positiveInteger("SOCIAL_CHAIN_ID", 4153);
+const pilotRecord = new URL("../../../../deployments/4153/risex-pilot-deployment.json", import.meta.url);
+let risexPilot = null;
+if (socialChainId === 4153 && existsSync(pilotRecord)) {
+  const pilot = JSON.parse(readFileSync(pilotRecord, "utf8"));
+  const quoteToken = "0xe436820ba0C69702c1d3E601d421c0eF38262739";
+  if (pilot.chainId !== socialChainId || typeof pilot.launchpad !== "string" || !isAddress(pilot.launchpad) ||
+      deployments.some(deployment => deployment.address === getAddress(pilot.launchpad)) ||
+      pilot.collateral?.toLowerCase() !== quoteToken.toLowerCase() ||
+      typeof pilot.deploymentBlock !== "string" || !/^[1-9]\d{0,15}$/.test(pilot.deploymentBlock)) {
+    throw new Error("Invalid RISEx pilot deployment record.");
+  }
+  deployments.push({
+    address: getAddress(pilot.launchpad), deploymentBlock: BigInt(pilot.deploymentBlock), kind: "usdc",
+    quoteToken, quoteSymbol: "USDC.e", quoteDecimals: 6,
+  });
+  risexPilot = {
+    creator: getAddress(pilot.creator).toLowerCase(),
+    venueAccount: getAddress(pilot.venueAccount).toLowerCase(),
+    collateral: getAddress(pilot.collateral).toLowerCase(),
+    operator: pilot.operator ? getAddress(pilot.operator).toLowerCase() : null,
+  };
+}
+const teamPilotRecord = new URL("../../../../deployments/4153/risex-team-pilot-deployment.json", import.meta.url);
+const risexTeamPilot = socialChainId === 4153 && existsSync(teamPilotRecord);
+if (risexTeamPilot) {
+  const team = JSON.parse(readFileSync(teamPilotRecord, "utf8"));
+  const quoteToken = "0xe436820ba0C69702c1d3E601d421c0eF38262739";
+  if (team.chainId !== socialChainId || !isAddress(team.launchpad ?? "") ||
+      deployments.some(deployment => deployment.address === getAddress(team.launchpad)) ||
+      team.collateral?.toLowerCase() !== quoteToken.toLowerCase() ||
+      typeof team.indexFromBlock !== "string" || !/^[1-9]\d{0,15}$/.test(team.indexFromBlock)) {
+    throw new Error("Invalid RISEx team pilot deployment record.");
+  }
+  deployments.push({
+    address: getAddress(team.launchpad), deploymentBlock: BigInt(team.indexFromBlock), kind: "usdc",
+    quoteToken, quoteSymbol: "USDC.e", quoteDecimals: 6,
+  });
+}
 const admin = required("SOCIAL_ADMIN_ADDRESS");
 if (!isAddress(admin)) throw new Error("SOCIAL_ADMIN_ADDRESS is invalid.");
 const metadata = metadataConfiguration();
 
-// Defaults match the local stack (RISE testnet 11155931). Set SOCIAL_CHAIN_ID/SOCIAL_RPC_URL
-// explicitly for RISE mainnet (4153, https://rpc.risechain.com).
+// Production defaults are RISE mainnet (4153, https://rpc.risechain.com). Override only for a
+// local Anvil chain.
 export const config = Object.freeze({
   databaseUrl: required("SOCIAL_DATABASE_URL"),
   directDatabaseUrl:
     process.env.SOCIAL_DIRECT_DATABASE_URL?.trim() ||
     process.env.SOCIAL_DATABASE_URL?.trim(),
-  rpcUrl: process.env.SOCIAL_RPC_URL?.trim() || "https://testnet.riselabs.xyz",
-  chainId: positiveInteger("SOCIAL_CHAIN_ID", 11_155_931),
-  chainName: process.env.SOCIAL_CHAIN_NAME?.trim() || "Rise Testnet",
+  rpcUrl: process.env.SOCIAL_RPC_URL?.trim() || "https://rpc.risechain.com",
+  chainId: socialChainId,
+  chainName: process.env.SOCIAL_CHAIN_NAME?.trim() || "RISE Mainnet",
   nativeSymbol: process.env.SOCIAL_NATIVE_SYMBOL?.trim() || "ETH",
   launchpadAddress: getAddress(launchpad),
   adminAddress: getAddress(admin).toLowerCase(),
   protocolAccounts: protocolAccounts(process.env.SOCIAL_PROTOCOL_ACCOUNTS),
   deploymentBlock,
   deployments,
+  risexPilot,
+  risexTeamPilot,
   port: positiveInteger("SOCIAL_PORT", 8787),
   publicOrigin:
     process.env.SOCIAL_PUBLIC_ORIGIN?.trim() || "http://localhost:8787",

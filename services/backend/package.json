@@ -6,7 +6,7 @@
     "bun": ">=1.4.0"
   },
   "scripts": {
-    "start": "bun run --cwd ../../packages/db build && bun run --cwd ../.. build:testnet && bun --preload ./src/platform/instrument.mjs src/entrypoints/main.mjs",
+    "start": "bun run --cwd ../../packages/db build && bun run --cwd ../.. build && bun --preload ./src/platform/instrument.mjs src/entrypoints/main.mjs",
     "migrate": "bun run --cwd ../../packages/db build && bun src/entrypoints/migrate.mjs",
     "test": "bun run --cwd ../../packages/db build && bun test tests"
   },
@@ -19,6 +19,9 @@
     "viem": "2.57.3"
   },
   "devDependencies": {
-    "pg": "^8.16.3"
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "pg": "^8.16.3",
+    "typescript": "^7.1.2"
   }
 }

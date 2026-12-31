@@ -418,6 +418,8 @@ export function AdminPage() {
   return (
     <main className="page-main admin-page wrap">
       <h1 className="visually-hidden">Admin controls</h1>
+      {isAdmin && <a className="admin-secondary" href="/admin/strategy">Strategy monitoring <InlineArrow /></a>}
+      {isAdmin && <a className="admin-secondary" href="/admin/strategy/pilot">Backed by Perp controls <InlineArrow /></a>}
       {!address || !isAdmin ? null : !configured ? (
         <section className="admin-panel admin-state">
           <h2>Launchpad unavailable</h2>

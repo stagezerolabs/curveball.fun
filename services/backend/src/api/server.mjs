@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { handleStrategyMarkets } from "./features/strategy/controller.mjs";
 import { handleBridge } from "./features/bridge/controller.mjs";
 import { pool } from "../platform/db.mjs";
 import { config } from "../platform/config.mjs";
@@ -51,6 +52,7 @@ export function registerSocialRoutes(app, { subscribe } = {}) {
 
       if (await handleWalletAuth(request, response, url)) return;
       if (await handleBridge(request, response, url)) return;
+      if (await handleStrategyMarkets(request, response, url)) return;
       const viewer = await viewerFor(request);
       if (await handleRns(request, response, url, viewer)) return;
       if (await handleSocial(request, response, url, viewer)) return;

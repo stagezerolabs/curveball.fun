@@ -17,9 +17,9 @@ services:
     environment: &social-env
       SOCIAL_DATABASE_URL: ${SOCIAL_DATABASE_URL:?set the Supabase pooled runtime URL}
       SOCIAL_DIRECT_DATABASE_URL: ${SOCIAL_DIRECT_DATABASE_URL:?set the Supabase direct migration URL}
-      # Defaults to the RISE testnet local stack; RISE mainnet is chain 4153 (https://rpc.risechain.com).
-      SOCIAL_RPC_URL: ${SOCIAL_RPC_URL:-https://testnet.riselabs.xyz}
-      SOCIAL_CHAIN_ID: ${SOCIAL_CHAIN_ID:-11155931}
+      # RISE mainnet is chain 4153.
+      SOCIAL_RPC_URL: ${SOCIAL_RPC_URL:-https://rpc.risechain.com}
+      SOCIAL_CHAIN_ID: ${SOCIAL_CHAIN_ID:-4153}
       SOCIAL_LAUNCHPAD_ADDRESS: ${SOCIAL_LAUNCHPAD_ADDRESS:?set SOCIAL_LAUNCHPAD_ADDRESS}
       SOCIAL_ADMIN_ADDRESS: ${SOCIAL_ADMIN_ADDRESS:?set SOCIAL_ADMIN_ADDRESS}
       SOCIAL_DEPLOYMENT_BLOCK: ${SOCIAL_DEPLOYMENT_BLOCK:?set SOCIAL_DEPLOYMENT_BLOCK}

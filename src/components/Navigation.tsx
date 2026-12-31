@@ -11,13 +11,15 @@ import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import type { Address } from "viem";
 import { routeHref } from "../app/routeTree";
 import type { Navigate } from "../types";
-import { socialApiConfigured } from "../social/api";
-import { useNotifications } from "../social/useNotifications";
 import { useTraderName } from "../social/useTraderName";
 import type { Theme } from "../lib/theme";
 import { activeChainId } from "../lib/web3";
 import { AccountPopover } from "./AccountPopover";
+import { CreateLaunchMenu } from "./CreateLaunchMenu";
 import { useMarketFunding } from "../bridge/MarketFundingProvider";
+import { pilotDeployment } from "../strategy/launch/pilotPlan";
+
+const strategyPilotEnabled = pilotDeployment?.chainId === activeChainId;
 
 const RISK_NOTICE_DISMISSED_KEY = "curveball:risk-notice-dismissed";
 
@@ -207,45 +209,6 @@ function WalletNavButton({
   );
 }
 
-function NotificationBell({
-  address,
-  navigate,
-}: {
-  address?: Address;
-  navigate: Navigate;
-}) {
-  const inbox = useNotifications(address, socialApiConfigured);
-  if (!socialApiConfigured || !address) return null;
-  const unread = inbox.data?.unreadCount ?? 0;
-  return (
-    <AppLink
-      className="nav-bell"
-      route="notifications"
-      navigate={navigate}
-      aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-      title="Notifications"
-    >
-      <svg
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M6 8.5a4 4 0 1 1 8 0c0 3 1.2 4.3 1.2 4.3H4.8S6 11.5 6 8.5Z" />
-        <path d="M8.4 15.2a1.7 1.7 0 0 0 3.2 0" />
-      </svg>
-      {unread ? (
-        <span className="nav-bell-count" aria-hidden="true">
-          {unread > 9 ? "9+" : unread}
-        </span>
-      ) : null}
-    </AppLink>
-  );
-}
-
 export function Header({
   address,
   isAdmin,
@@ -335,7 +298,7 @@ export function Header({
   const marketsClass = ["markets", "market"].includes(routeId) ? "active" : "";
   const socialClass = ["social", "trader"].includes(routeId) ? "active" : "";
   const dashboardClass = routeId === "dashboard" ? "active" : "";
-  const adminClass = routeId === "admin" ? "active" : "";
+  const adminClass = ["admin", "strategyMonitoring"].includes(routeId) ? "active" : "";
 
   const primaryLinks = (
     <>
@@ -460,6 +423,7 @@ export function Header({
         </nav>
         <div className="nav-actions">
           <ThemeToggle theme={theme} onToggle={onThemeToggle} />
+          {strategyPilotEnabled ? <CreateLaunchMenu onChoose={go} /> : (
           <AppLink
             className="nav-create"
             route="launch"
@@ -468,7 +432,7 @@ export function Header({
           >
             <span aria-hidden="true">＋</span> Create
           </AppLink>
-          <NotificationBell address={address} navigate={go} />
+          )}
           <WalletNavButton
             address={address}
             navigate={go}
@@ -500,9 +464,11 @@ export function Header({
           aria-label="Main navigation"
         >
           {primaryLinks}
+          {strategyPilotEnabled ? <CreateLaunchMenu onChoose={go} /> : (
           <AppLink className="nav-create" route="launch" navigate={go}>
             Create token
           </AppLink>
+          )}
           <div className="nav-sheet-theme">
             <span>Appearance</span>
             <ThemeToggle theme={theme} onToggle={onThemeToggle} />
@@ -536,7 +502,6 @@ export function LandingHeader({
           </AppLink>
         )}
         <ThemeToggle theme={theme} onToggle={onThemeToggle} />
-        <NotificationBell address={address} navigate={navigate} />
         <WalletNavButton address={address} navigate={navigate} />
       </div>
     </header>

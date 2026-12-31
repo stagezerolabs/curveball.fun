@@ -18,6 +18,28 @@ function publicEnvFrom(path) {
 }
 
 export default defineConfig(({ mode }) => {
+  const pilotPath = "deployments/4153/risex-pilot-deployment.json";
+  let pilotDeployment = null;
+  if (existsSync(pilotPath)) {
+    const record = JSON.parse(readFileSync(pilotPath, "utf8"));
+    if (record.chainId !== 4153) throw new Error("RISEx pilot record must target RISE Mainnet.");
+    const fields = [
+      "chainId", "launchpad", "creator", "operator", "collateral", "vault", "expectedToken", "venueAccount", "inviteHash",
+      "maxPilotMarginRaw",
+    ];
+    pilotDeployment = {
+      ...Object.fromEntries(fields.map(field => [field, record[field]])),
+      indexFromBlock: record.deploymentBlock,
+      maxLaunchFeeRaw: record.launchFeeRaw,
+    };
+  }
+  const teamPilotPath = "deployments/4153/risex-team-pilot-deployment.json";
+  const teamPilotDeployment = existsSync(teamPilotPath)
+    ? JSON.parse(readFileSync(teamPilotPath, "utf8"))
+    : null;
+  if (teamPilotDeployment && teamPilotDeployment.chainId !== 4153) {
+    throw new Error("RISEx team pilot record must target RISE Mainnet.");
+  }
   // Only this public URL is exposed; Filebase credentials stay server-side.
   const gateway = (process.env.SOCIAL_IPFS_GATEWAY || loadEnv(
     mode, process.cwd(), "SOCIAL_IPFS_GATEWAY",
@@ -28,7 +50,7 @@ export default defineConfig(({ mode }) => {
     throw new Error("SOCIAL_IPFS_GATEWAY must be a public HTTPS gateway URL.");
   if (mode === "production") {
     // Read only the production file and explicit build args. Vite's normal
-    // loadEnv also reads the root .env, which can contain testnet values.
+    // loadEnv also reads the root .env; production values come from the deployment env files.
     const env = { ...publicEnvFrom(".env.production"), ...process.env };
     const localMainnetPreview = process.env.CURVEBALL_LOCAL_PREVIEW === "1";
     const address = /^0x[0-9a-fA-F]{40}$/;
@@ -129,6 +151,8 @@ export default defineConfig(({ mode }) => {
   return {
     define: {
       "import.meta.env.VITE_IPFS_GATEWAY": JSON.stringify(gateway.replace(/\/?$/, "/")),
+      "import.meta.env.VITE_RISEX_PILOT_DEPLOYMENT": JSON.stringify(JSON.stringify(pilotDeployment)),
+      "import.meta.env.VITE_RISEX_TEAM_PILOT_DEPLOYMENT": JSON.stringify(JSON.stringify(teamPilotDeployment)),
     },
     plugins: [
       react(),

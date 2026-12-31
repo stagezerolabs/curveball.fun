@@ -665,7 +665,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                 <h2>Token details</h2>
               </div>
               <div className="launch-fields">
-                <label className="launch-field-wide">
+                <label>
                   <span>Token name</span>
                   <input
                     name="name"
@@ -677,7 +677,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
                     onChange={(event) => setDraftName(event.target.value)}
                   />
                 </label>
-                <label className="launch-field-wide">
+                <label>
                   <span>Ticker</span>
                   <span className="symbol-input">
                     <i>$</i>
@@ -697,79 +697,84 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
             </div>
 
             <div className="launch-form-group">
-              <div className="launch-group-heading">
-                <h2>About and links</h2>
-                <p className="launch-field-help">
-                  Everything here is optional and appears on your market page.
-                </p>
-              </div>
-              <div className="launch-fields">
-                <label className="launch-field-wide">
-                  <span>Short bio</span>
-                  <input
-                    name="bio"
-                    placeholder="One line about your token"
-                    maxLength={160}
-                    value={draftBio}
-                    onChange={(event) => setDraftBio(event.target.value)}
-                  />
-                </label>
-                <label className="launch-field-wide">
-                  <span>Description</span>
-                  <textarea
-                    name="description"
-                    placeholder="Tell people more about your launch"
-                    maxLength={1000}
-                    rows={4}
-                    value={draftDescription}
-                    onChange={(event) =>
-                      setDraftDescription(event.target.value)
-                    }
-                  />
-                </label>
-                <label className="launch-field-wide">
-                  <span>Website</span>
-                  <input
-                    type="url"
-                    name="website"
-                    placeholder="https://example.com"
-                    value={draftWebsite}
-                    onChange={(event) => setDraftWebsite(event.target.value)}
-                  />
-                </label>
-                <label className="launch-field-wide">
-                  <span>X</span>
-                  <input
-                    type="url"
-                    name="xUrl"
-                    placeholder="https://x.com/yourtoken"
-                    value={draftXUrl}
-                    onChange={(event) => setDraftXUrl(event.target.value)}
-                  />
-                </label>
-                <label className="launch-field-wide">
-                  <span>Telegram</span>
-                  <input
-                    type="url"
-                    name="telegramUrl"
-                    placeholder="https://t.me/yourtoken"
-                    value={draftTelegramUrl}
-                    onChange={(event) =>
-                      setDraftTelegramUrl(event.target.value)
-                    }
-                  />
-                </label>
-                <label className="launch-field-wide">
-                  <span>Discord</span>
-                  <input
-                    type="url"
-                    name="discordUrl"
-                    placeholder="https://discord.gg/invite"
-                    value={draftDiscordUrl}
-                    onChange={(event) => setDraftDiscordUrl(event.target.value)}
-                  />
-                </label>
-              </div>
+              <details className="launch-about" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
+                <summary className="launch-group-heading">
+                  <h2>About and links</h2>
+                  <span className="launch-about-toggle" aria-hidden="true">+</span>
+                </summary>
+                <div className="launch-about-content">
+                  <p className="launch-field-help">
+                    Everything here is optional and appears on your market page.
+                  </p>
+                  <div className="launch-fields">
+                    <label className="launch-field-wide">
+                      <span>Short bio</span>
+                      <input
+                        name="bio"
+                        placeholder="One line about your token"
+                        maxLength={160}
+                        value={draftBio}
+                        onChange={(event) => setDraftBio(event.target.value)}
+                      />
+                    </label>
+                    <label className="launch-field-wide">
+                      <span>Description</span>
+                      <textarea
+                        name="description"
+                        placeholder="Tell people more about your launch"
+                        maxLength={1000}
+                        rows={4}
+                        value={draftDescription}
+                        onChange={(event) =>
+                          setDraftDescription(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="launch-field-wide">
+                      <span>Website</span>
+                      <input
+                        type="url"
+                        name="website"
+                        placeholder="https://example.com"
+                        value={draftWebsite}
+                        onChange={(event) => setDraftWebsite(event.target.value)}
+                      />
+                    </label>
+                    <label className="launch-field-wide">
+                      <span>X</span>
+                      <input
+                        type="url"
+                        name="xUrl"
+                        placeholder="https://x.com/yourtoken"
+                        value={draftXUrl}
+                        onChange={(event) => setDraftXUrl(event.target.value)}
+                      />
+                    </label>
+                    <label className="launch-field-wide">
+                      <span>Telegram</span>
+                      <input
+                        type="url"
+                        name="telegramUrl"
+                        placeholder="https://t.me/yourtoken"
+                        value={draftTelegramUrl}
+                        onChange={(event) =>
+                          setDraftTelegramUrl(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="launch-field-wide">
+                      <span>Discord</span>
+                      <input
+                        type="url"
+                        name="discordUrl"
+                        placeholder="https://discord.gg/invite"
+                        value={draftDiscordUrl}
+                        onChange={(event) => setDraftDiscordUrl(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </details>
               {launchDetails.error && (
                 <p className="launch-field-error" role="alert">
                   {launchDetails.error}
@@ -948,12 +953,12 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               <input
                 type="range"
                 min="0"
-                max={Number(creatorTaxCapBps ?? 50) / 100}
+                max={Number(taxCap ?? 50) / 100}
                 step="0.01"
                 value={draftTaxPercent}
                 style={sliderFill(
                   draftTaxPercent,
-                  Number(creatorTaxCapBps ?? 50) / 100,
+                  Number(taxCap ?? 50) / 100,
                 )}
                 disabled={creatorTaxCapBps === undefined}
                 aria-invalid={taxInvalid}
@@ -962,7 +967,7 @@ export function LaunchPage({ navigate }: { navigate: Navigate }) {
               {taxInvalid && (
                 <small className="launch-field-error" role="alert">
                   Creator tax must be 0–
-                  {Number(creatorTaxCapBps ?? 50) / 100}%.
+                  {Number(taxCap ?? 50) / 100}%.
                 </small>
               )}
             </label>

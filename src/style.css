@@ -6823,7 +6823,6 @@ img.market-avatar-curve {
   scrollbar-gutter: stable;
 }
 .launch-form-group {
-  border-bottom: 1px solid var(--line);
   display: grid;
   gap: 18px;
   padding-bottom: 32px;
@@ -6999,7 +6998,6 @@ img.market-avatar-curve {
 }
 .launch-fields {
   gap: 20px;
-  grid-template-columns: 1fr;
 }
 .launch-fields > label,
 .launch-form-group > label {
@@ -8534,6 +8532,42 @@ img.profile-hero-avatar {
 .profile-holdings-list li + li {
   border-top: 1px solid var(--line);
 }
+.profile-holding-item {
+  position: relative;
+}
+.profile-holding-item .profile-holding-row {
+  padding-right: 70px;
+}
+.profile-holding-share {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--muted);
+  display: inline-flex;
+  height: 38px;
+  justify-content: center;
+  position: absolute;
+  right: 32px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+}
+.profile-holding-share:hover,
+.profile-holding-share:focus-visible {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--lime);
+}
+.profile-holding-share:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.profile-holding-share:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
 .profile-row {
   align-items: center;
   border-radius: 10px;
@@ -8843,6 +8877,11 @@ img.profile-hero-avatar {
   }
 }
 @media (max-width: 760px) {
+  .profile-holding-share {
+    right: 26px;
+    top: 11px;
+    transform: none;
+  }
   .profile-holding-row {
     gap: 10px 12px;
     grid-template-columns: minmax(0, 1fr) 12px;
@@ -9101,7 +9140,6 @@ img.profile-hero-avatar {
   }
   .launch-form {
     border-left: 0;
-    border-top: 1px solid var(--line);
     padding: 20px 4px 28px;
   }
   .site-shell:has(> .launch-page) .nav-sheet {

@@ -2,6 +2,16 @@
 
 Status: design draft, 2026-11-17. No contract, deployment, or live trading change is authorized by this document.
 
+> **Superseded as a product claim (2026-12-24).** This draft describes a USDC **redemption-floor**
+> product. The confirmed product is the one in
+> [the launch research](research/risex-launch-swarm/README.md) and
+> [the parity alignment plan](plans/2026-12-24-perpshood-parity-alignment.md): a share of creator
+> proceeds funds one isolated RiseX position and reconciled net profit can buy back and burn the
+> originating token. Holders have no redemption right and no claim on the strategy account.
+> Do not take claims from this document for the shipped feature; keep it as the alternative
+> product design and as the source for the floor-reserve analysis if that product is ever
+> revisited.
+
 ## Product promise
 
 A creator can launch a token with a published, enforceable minimum USDC redemption value and a separate, isolated perpetual position on RISEx. Holders can burn tokens for the published USDC floor. Realized perp profits can raise that floor after USDC actually reaches the reserve. A losing or liquidated position cannot spend the floor reserve.

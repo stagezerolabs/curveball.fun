@@ -1,0 +1,2 @@
+ALTER TABLE "curveball"."strategy_accounts" ADD COLUMN "risk_generation" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "curveball"."strategy_operations" ADD COLUMN "risk_generation" bigint DEFAULT 0 NOT NULL;

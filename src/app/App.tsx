@@ -11,6 +11,8 @@ import { isAdminAddress } from "../lib/adminAccess";
 import { applyTheme, readStoredTheme, type Theme } from "../lib/theme";
 import { MarketFundingProvider } from "../bridge/MarketFundingProvider";
 import { MarketFundingActivity } from "../components/MarketFundingStatus";
+import { activeChainId } from "../lib/web3";
+import { pilotDeployment, teamPilotDeployment } from "../strategy/launch/pilotPlan";
 import "../components/market-funding.css";
 import "../pages/bridge.css";
 
@@ -37,6 +39,9 @@ const LaunchPage = lazy(() =>
     default: module.LaunchPage,
   })),
 );
+const StrategyMonitoringPage = lazy(() => import("../strategy/monitoring/StrategyMonitoringPage"));
+const StrategyPilotPage = lazy(() => import("../strategy/launch/StrategyPilotPage"));
+const PilotManagementPage = lazy(() => import("../strategy/management/PilotManagementPage"));
 const MarketPage = lazy(() =>
   import("../pages/MarketPage").then((module) => ({
     default: module.MarketPage,
@@ -65,11 +70,6 @@ const NotFoundPage = lazy(() =>
 const SocialPage = lazy(() =>
   import("../pages/SocialPage").then((module) => ({
     default: module.SocialPage,
-  })),
-);
-const NotificationsPage = lazy(() =>
-  import("../pages/NotificationsPage").then((module) => ({
-    default: module.NotificationsPage,
   })),
 );
 const TraderProfilePage = lazy(() =>
@@ -165,13 +165,6 @@ function AppContent() {
         </Suspense>
       );
       break;
-    case "notifications":
-      page = (
-        <Suspense fallback={<PageFallback />}>
-          <NotificationsPage navigate={navigate} />
-        </Suspense>
-      );
-      break;
     case "market":
       page = (
         <Suspense fallback={<PageFallback />}>
@@ -186,6 +179,13 @@ function AppContent() {
       page = (
         <Suspense fallback={<PageFallback />}>
           <LaunchPage navigate={navigate} />
+        </Suspense>
+      );
+      break;
+    case "pilotTeamPreview":
+      page = (
+        <Suspense fallback={<PageFallback />}>
+          {pilotDeployment && activeChainId === pilotDeployment.chainId ? <StrategyPilotPage deployment={pilotDeployment} teamDeployment={teamPilotDeployment} /> : <NotFoundPage navigate={navigate} />}
         </Suspense>
       );
       break;
@@ -205,6 +205,14 @@ function AppContent() {
           />
         </Suspense>
       );
+      break;
+    case "strategyMonitoring":
+      page = <Suspense fallback={<PageFallback />}><StrategyMonitoringPage /></Suspense>;
+      break;
+    case "pilotManagement":
+      page = pilotDeployment && activeChainId === pilotDeployment.chainId
+        ? <Suspense fallback={<PageFallback />}><PilotManagementPage deployment={pilotDeployment} /></Suspense>
+        : <main className="page-main wrap"><h1>Backed by Perp controls</h1><p>The pilot deployment is awaiting configuration.</p></main>;
       break;
     case "admin":
       page = isAdmin ? (

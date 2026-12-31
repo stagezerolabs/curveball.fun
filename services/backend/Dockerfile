@@ -70,6 +70,7 @@ COPY api ./api
 COPY src/lib/artworkRules.js ./src/lib/artworkRules.js
 COPY src/lib/launchDetails.js ./src/lib/launchDetails.js
 COPY --from=web-build /app/dist ./dist
+COPY --from=web-build /app/deployments/4153 ./deployments/4153
 
 USER bun
 EXPOSE 8787

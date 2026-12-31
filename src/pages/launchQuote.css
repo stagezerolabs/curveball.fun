@@ -5,6 +5,9 @@
   padding: 0;
 }
 
+.launch-buy-asset-icon { flex-shrink: 0; }
+.launch-buy-input-wrap.has-asset-icon input { padding-left: 10px; }
+
 .launch-quote legend {
   color: var(--ink);
   font-size: 14px;
@@ -112,5 +115,56 @@
   .launch-quote-icon {
     grid-row: auto;
     margin-bottom: 3px;
+  }
+}
+.launch-about summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  list-style: none;
+}
+
+.launch-about summary::-webkit-details-marker {
+  display: none;
+}
+
+.launch-about summary h2 {
+  transition: color 180ms ease, text-shadow 180ms ease;
+}
+
+.launch-about summary:is(:hover, :focus-visible) h2,
+.launch-about summary:is(:hover, :focus-visible) .launch-about-toggle {
+  color: var(--lime-ink);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--lime) 45%, transparent);
+}
+
+.launch-about summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.launch-about-toggle {
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 150ms ease, color 180ms ease, text-shadow 180ms ease;
+}
+
+.launch-about[open] .launch-about-toggle {
+  transform: rotate(45deg);
+}
+
+.launch-about-content {
+  display: grid;
+  gap: 18px;
+  padding-top: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launch-about summary h2,
+  .launch-about-toggle {
+    transition: none;
   }
 }

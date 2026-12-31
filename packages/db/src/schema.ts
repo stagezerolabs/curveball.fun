@@ -1075,3 +1075,163 @@ export const copyExecutions = curveball.table(
   },
   (table) => [uniqueIndex("copy_executions_tx_uidx").on(table.submittedTxHash)],
 );
+
+export const risexMarkets = curveball.table("risex_markets", {
+  referencePrice: numeric("reference_price", { precision: 78, scale: 30 }),
+  lastTradePrice: numeric("last_trade_price", { precision: 78, scale: 30 }),
+  priceChange24h: numeric("price_change_24h", { precision: 78, scale: 30 }),
+  environment: text("environment").notNull(),
+  marketId: text("market_id").notNull(),
+  symbol: text("symbol").notNull(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull(),
+  unlocked: boolean("unlocked").notNull(),
+  postOnly: boolean("post_only").notNull(),
+  reduceOnly: boolean("reduce_only").notNull(),
+  maxLeverage: numeric("max_leverage", { precision: 78, scale: 30 }).notNull(),
+  minOrderSize: numeric("min_order_size", { precision: 78, scale: 30 }).notNull(),
+  sizeStep: numeric("size_step", { precision: 78, scale: 30 }).notNull(),
+  priceStep: numeric("price_step", { precision: 78, scale: 30 }).notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+}, (table) => [primaryKey({ columns: [table.environment, table.marketId] })]);
+
+export const risexMarketSnapshots = curveball.table("risex_market_snapshots", {
+  source: text("source").notNull().default("reference"),
+  sourceAt: timestamp("source_at", { withTimezone: true }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  environment: text("environment").notNull(),
+  marketId: text("market_id").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  markPrice: numeric("mark_price", { precision: 78, scale: 30 }),
+  indexPrice: numeric("index_price", { precision: 78, scale: 30 }),
+  fundingRate: numeric("funding_rate", { precision: 78, scale: 30 }),
+  openInterest: numeric("open_interest", { precision: 78, scale: 30 }),
+}, (table) => [
+  primaryKey({ columns: [table.environment, table.marketId, table.observedAt, table.source] }),
+  index("risex_snapshots_observed_idx").on(table.observedAt),
+]);
+
+export const risexMarketSyncs = curveball.table("risex_market_syncs", {
+  environment: text("environment").primaryKey(),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+  succeededAt: timestamp("succeeded_at", { withTimezone: true }),
+  marketCount: integer("market_count").notNull().default(0),
+  error: text("error"),
+});
+
+export const risexOraclePrices = curveball.table("risex_oracle_prices", {
+  environment: text("environment").notNull(),
+  marketId: text("market_id").notNull(),
+  priceType: text("price_type").notNull(),
+  price: numeric("price", { precision: 78, scale: 30 }).notNull(),
+  sourceAt: timestamp("source_at", { withTimezone: true }).notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  blockNumber: numeric("block_number", { precision: 78, scale: 0 }).notNull(),
+  workerTimestamp: numeric("worker_timestamp", { precision: 78, scale: 0 }).notNull(),
+  transactionHash: text("transaction_hash").notNull(),
+}, (table) => [primaryKey({ columns: [table.environment, table.marketId, table.priceType] })]);
+
+export const risexCollectors = curveball.table("risex_collectors", {
+  environment: text("environment").primaryKey(),
+  ownerId: text("owner_id").notNull(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull(),
+  connectionState: text("connection_state").notNull().default("connecting"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+  lastOracleAt: timestamp("last_oracle_at", { withTimezone: true }),
+  reconnectCount: integer("reconnect_count").notNull().default(0),
+  lastError: text("last_error"),
+});
+
+export const strategyAccounts = curveball.table("strategy_accounts", {
+  id: uuid("id").primaryKey(),
+  environment: text("environment").notNull(),
+  chainId: chainId(),
+  launchpad: text("launchpad").notNull(),
+  token: text("token").notNull(),
+  creator: text("creator").notNull(),
+  account: text("account").notNull(),
+  marketId: text("market_id").notNull(),
+  side: text("side").notNull(),
+  policyHash: text("policy_hash").notNull(),
+  registrationEvidence: jsonb("registration_evidence").notNull(),
+  collateralCapRaw: uint256("collateral_cap_raw"),
+  notionalCapRaw: uint256("notional_cap_raw"),
+  status: text("status").notNull().default("awaiting_funding"),
+  newRiskPaused: boolean("new_risk_paused").notNull().default(true),
+  custodyVerified: boolean("custody_verified").notNull().default(false),
+  riskGeneration: bigint("risk_generation", { mode: "bigint" }).notNull().default(sql`0`),
+  fundingRaw: uint256("funding_raw").default("0"),
+  deployedPrincipalRaw: uint256("deployed_principal_raw").default("0"),
+  lossCarryRaw: uint256("loss_carry_raw").default("0"),
+  buybackAvailableRaw: uint256("buyback_available_raw").default("0"),
+  buybackReservedRaw: uint256("buyback_reserved_raw").default("0"),
+  position: jsonb("position"),
+  sessionEnvelope: jsonb("session_envelope"),
+  sessionExpiresAt: bigint("session_expires_at", { mode: "number" }),
+  observedAt: timestamp("observed_at", { withTimezone: true }),
+  leaseOwner: text("lease_owner"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("strategy_account_unique").on(t.environment, t.account),
+  uniqueIndex("strategy_token_unique").on(t.chainId, t.token),
+  check("strategy_environment_check", sql`${t.environment} = 'mainnet'`),
+  check("strategy_side_check", sql`${t.side} IN ('long','short')`),
+  check("strategy_balances_check", sql`${t.fundingRaw} >= 0 AND ${t.deployedPrincipalRaw} >= 0 AND ${t.lossCarryRaw} >= 0 AND ${t.buybackAvailableRaw} >= 0 AND ${t.buybackReservedRaw} >= 0 AND ${t.collateralCapRaw} > 0 AND ${t.notionalCapRaw} > 0`),
+]);
+
+export const strategyEpochs = curveball.table("strategy_epochs", {
+  id: uuid("id").primaryKey(),
+  strategyId: uuid("strategy_id").notNull().references(() => strategyAccounts.id),
+  sequence: integer("sequence").notNull(),
+  status: text("status").notNull(),
+  policyHash: text("policy_hash").notNull(),
+  exitReason: text("exit_reason"),
+  createdAt: createdAt(),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("strategy_epoch_sequence").on(t.strategyId, t.sequence), uniqueIndex("strategy_active_epoch").on(t.strategyId).where(sql`${t.settledAt} IS NULL`)]);
+
+export const strategyOperations = curveball.table("strategy_operations", {
+  id: uuid("id").primaryKey(),
+  strategyId: uuid("strategy_id").notNull().references(() => strategyAccounts.id),
+  epochId: uuid("epoch_id").references(() => strategyEpochs.id),
+  idempotencyKey: text("idempotency_key").notNull(),
+  action: text("action").notNull(),
+  actor: text("actor").notNull(),
+  status: text("status").notNull(),
+  policyHash: text("policy_hash").notNull(),
+  riskGeneration: bigint("risk_generation", { mode: "bigint" }).notNull().default(sql`0`),
+  evidence: jsonb("evidence"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("strategy_operation_identity").on(t.strategyId, t.idempotencyKey)]);
+
+export const strategyLedger = curveball.table("strategy_ledger", {
+  id: uuid("id").primaryKey(),
+  strategyId: uuid("strategy_id").notNull().references(() => strategyAccounts.id),
+  epochId: uuid("epoch_id").references(() => strategyEpochs.id),
+  evidenceId: text("evidence_id").notNull(),
+  kind: text("kind").notNull(),
+  amountRaw: uint256("amount_raw"),
+  details: jsonb("details").notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("strategy_ledger_evidence").on(t.strategyId, t.evidenceId)]);
+
+export const strategyNonceReservations = curveball.table("strategy_nonce_reservations", {
+  id: uuid("id").primaryKey(),
+  strategyId: uuid("strategy_id").notNull().references(() => strategyAccounts.id),
+  operationId: uuid("operation_id").notNull().references(() => strategyOperations.id),
+  namespace: text("namespace").notNull(),
+  domainKey: text("domain_key").notNull(),
+  nonce: numeric("nonce", { precision: 78, scale: 0 }).notNull(),
+  anchor: numeric("anchor", { precision: 15, scale: 0 }),
+  bitIndex: integer("bit_index"),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("strategy_nonce_operation").on(t.operationId, t.namespace),
+  uniqueIndex("strategy_nonce_identity").on(t.strategyId, t.namespace, t.domainKey, t.nonce),
+  check("strategy_nonce_nonnegative", sql`${t.nonce} >= 0`),
+  check("strategy_nonce_shape", sql`(${t.namespace} = 'trading' AND ${t.anchor} >= 0 AND ${t.anchor} < 281474976710656 AND ${t.bitIndex} >= 0 AND ${t.bitIndex} <= 207) OR (${t.namespace} = 'transfer' AND ${t.anchor} IS NULL AND ${t.bitIndex} IS NULL)`),
+]);

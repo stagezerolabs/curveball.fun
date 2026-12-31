@@ -1,0 +1,77 @@
+{
+  "version": "risex-pilot-v1",
+  "chainId": 4153,
+  "launchpad": "0xEe82e7BBA6f0c89908D40cB656Da810635c41DAe",
+  "vault": "0x5F1eae0424124f7173f0a8A7beB32521bCfd344b",
+  "creator": "0x7e6B1bEfC7dd622c20961140779eF61cd9C62Ce4",
+  "operator": "0x7e6B1bEfC7dd622c20961140779eF61cd9C62Ce4",
+  "venueAccount": "0x24c928527a77217701bf9ab5A6c7808aE34DD5a8",
+  "deployer": "0xd07988eCBCf446b9650dC93Ed9c61Bf97F02a8d3",
+  "owner": "0xC7FD90b14110D4b4a1854c9b1A14aC934f1d2f5d",
+  "treasury": "0x7e6B1bEfC7dd622c20961140779eF61cd9C62Ce4",
+  "collateral": "0xe436820ba0C69702c1d3E601d421c0eF38262739",
+  "icarusFactory": "0xEe10C6a0f158bFEeef3d48Dc0D26130Cf6115615",
+  "deploymentBlock": "31029519",
+  "inviteHash": "0x55845f2c14e8c5088abfee46d776a79911e1706dd7fddeb06c7fdfac0eb88f41",
+  "expectedToken": "0x5c395D0997E11A0be16b29E85D2af08541211406",
+  "launchFeeRaw": "1000000",
+  "maxPilotMarginRaw": "100000000",
+  "walletCapBps": 500,
+  "graduationTargetRaw": "5815252696",
+  "verifiedBlock": {
+    "number": "31029613",
+    "hash": "0xd56e45cac10a27cba85c87eaae1a1dc3b6a8e20dc773cb7b0764d6b8973375e6"
+  },
+  "contracts": {
+    "vault": {
+      "contractName": "CurveStrategyPilotVault",
+      "address": "0x5F1eae0424124f7173f0a8A7beB32521bCfd344b",
+      "transactionHash": "0xa89d610288d7b54827c449d1d3934afceff364d95cf16954b72bf6c2db27f199",
+      "blockNumber": "31029510",
+      "blockHash": "0xf27de3ae64bf45afdac86ae81cde6f375f3e4cac8f1d29c9ba275b8be370f4f6",
+      "codeHash": "0xb69984e7c6c3198cdfcc385f2259d7fba9de20c58943b078b7f7ba71036e0757",
+      "gasUsed": "2234973",
+      "feeWei": "2234973000000"
+    },
+    "escrow": {
+      "contractName": "CurveStrategyFeeEscrow",
+      "address": "0x23baEC26f2869bA4517ce06695df493643cf098C",
+      "transactionHash": "0x96141dc6a01a2e992a6f253133fc2d1a0329a4223b2f49197e0a113dcd8e40c0",
+      "blockNumber": "31029512",
+      "blockHash": "0x824031a6ee48077f82a9e8380a842c7e629fe97b499a3eb8ea05059b1448f61d",
+      "codeHash": "0xe01c077da8cea8a9ff68b8260500864d46a80b63fa11b6a11eeb34e6286c4e98",
+      "gasUsed": "1298787",
+      "feeWei": "1298787000000"
+    },
+    "buybackTreasury": {
+      "contractName": "CurveUsdcBuybackTreasury",
+      "address": "0xa4ffEEeD1De55790ed9a61EC2FBEA9427284A680",
+      "transactionHash": "0x54ae84383a73bb9b07d9ea7621724c6e3b41d2ee1cfdcc8180e5eb4cdb1b25ee",
+      "blockNumber": "31029515",
+      "blockHash": "0xfa1d669c0a2bfc4b4f1d168fbfa9739f797908b866ed348e5f80c0bc432e669a",
+      "codeHash": "0xb5fb5abb0aaf30af264a7d4f0a705532e16a1344c689de41e4792df3f2e2f252",
+      "gasUsed": "2394226",
+      "feeWei": "2394226000000"
+    },
+    "locker": {
+      "contractName": "CurveLpLocker",
+      "address": "0x02fFcdC8EAf89B343dfaF1C034B4cB51230eb2A2",
+      "transactionHash": "0x38148eddde7b76b02ec8d17587cc296321c926db98cf4468d5016a93a2cc06e1",
+      "blockNumber": "31029517",
+      "blockHash": "0x89c47c3edc3239eec16227b8276936e4e4ee69826b4539920b2fc0fab0e748d9",
+      "codeHash": "0xf87c8cef06e4e366fd58f0599e5b7df7569da12bd32ee227100d94b36b401ff7",
+      "gasUsed": "423627",
+      "feeWei": "423627000000"
+    },
+    "launchpad": {
+      "contractName": "CurveUsdcStrategyPilot",
+      "address": "0xEe82e7BBA6f0c89908D40cB656Da810635c41DAe",
+      "transactionHash": "0x0bbee50e26676e1e71575f51f4427054b76ff7ef713d89ee23610638243b2b7e",
+      "blockNumber": "31029519",
+      "blockHash": "0x4826db52d9f8b302012aec388fba20747cec830975fe0d95a4b11dfde304d652",
+      "codeHash": "0x4b4193c4baed6382a697bf5d1e1c223d735e789269f827336427ccfcc7163a54",
+      "gasUsed": "4727063",
+      "feeWei": "4727063000000"
+    }
+  }
+}

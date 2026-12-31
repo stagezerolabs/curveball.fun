@@ -18,15 +18,13 @@ import {
   RISE_MAINNET_CHAIN_ID,
   RISE_MAINNET_EXPLORER_URL,
   RISE_MAINNET_RPC_URL,
-  RISE_TESTNET_CHAIN_ID,
-  RISE_TESTNET_EXPLORER_URL,
-  RISE_TESTNET_RPC_URL,
   defineCurveballDeployment,
 } from "../sdk/curveballSdk";
 import { createCurveballSdk } from "../sdk/sdk";
 import { riseWallet } from "./riseWallet";
 import { withMobileWalletLink } from "./mobileWallet";
 import { base, arbitrum, mainnet } from "viem/chains";
+import { pilotDeployment, teamPilotDeployment } from "../strategy/launch/pilotPlan";
 
 const env = import.meta.env;
 if (!env.VITE_LAUNCHPAD_ADDRESS)
@@ -34,14 +32,10 @@ if (!env.VITE_LAUNCHPAD_ADDRESS)
 if (!env.VITE_DEPLOYMENT_BLOCK)
   throw new Error("VITE_DEPLOYMENT_BLOCK is required.");
 
-export const activeChainId = Number(env.VITE_CHAIN_ID || RISE_TESTNET_CHAIN_ID);
-if (
-  ![RISE_TESTNET_CHAIN_ID, RISE_MAINNET_CHAIN_ID, 31_337].includes(
-    activeChainId,
-  )
-) {
+export const activeChainId = Number(env.VITE_CHAIN_ID || RISE_MAINNET_CHAIN_ID);
+if (![RISE_MAINNET_CHAIN_ID, 31_337].includes(activeChainId)) {
   throw new Error(
-    "VITE_CHAIN_ID must select RISE Testnet, RISE mainnet, or local Anvil.",
+    "VITE_CHAIN_ID must select RISE Mainnet or local Anvil.",
   );
 }
 const configuredRpc =
@@ -49,33 +43,22 @@ const configuredRpc =
 const rpcUrl =
   configuredRpc && env.VITE_CHAIN_ID
     ? configuredRpc
-    : activeChainId === RISE_MAINNET_CHAIN_ID
-      ? RISE_MAINNET_RPC_URL
-      : activeChainId === 31_337
-        ? "http://127.0.0.1:8545"
-        : RISE_TESTNET_RPC_URL;
+    : activeChainId === 31_337
+      ? "http://127.0.0.1:8545"
+      : RISE_MAINNET_RPC_URL;
 
-export const activeExplorerUrl =
-  activeChainId === RISE_MAINNET_CHAIN_ID
-    ? RISE_MAINNET_EXPLORER_URL
-    : RISE_TESTNET_EXPLORER_URL;
-export const isActiveTestnet = activeChainId !== RISE_MAINNET_CHAIN_ID;
+export const activeExplorerUrl = RISE_MAINNET_EXPLORER_URL;
 export const activeDeploymentBlock = BigInt(env.VITE_DEPLOYMENT_BLOCK);
 
 export const activeChain = defineChain({
   id: activeChainId,
-  name:
-    activeChainId === RISE_MAINNET_CHAIN_ID
-      ? "RISE Mainnet"
-      : activeChainId === 31_337
-        ? "Local Anvil"
-        : "RISE Testnet",
+  name: activeChainId === 31_337 ? "Local Anvil" : "RISE Mainnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [rpcUrl] } },
   blockExplorers: {
     default: { name: "RISE Explorer", url: activeExplorerUrl },
   },
-  testnet: isActiveTestnet,
+  testnet: activeChainId === 31_337,
 });
 
 // Public RPCs drop log queries under load; viem retries with exponential backoff.
@@ -183,6 +166,19 @@ export const usdcCurveballSdk = usdcLaunchpadAddress
       swapAdapterCodeHash: configuredUsdcAdapterHash,
     }))
   : null;
+
+export const pilotLaunchpadAddress = pilotDeployment?.chainId === activeChainId ? getAddress(pilotDeployment.launchpad) : null;
+export const teamPilotLaunchpadAddress = teamPilotDeployment?.chainId === activeChainId ? getAddress(teamPilotDeployment.launchpad) : null;
+
+const strategySdk = (address: Address | null) => address
+  ? createCurveballSdk(wagmiConfig, defineCurveballDeployment({
+      chainId: activeChainId,
+      launchpad: address,
+      quoteKind: "usdc",
+    }))
+  : null;
+export const pilotCurveballSdk = strategySdk(pilotLaunchpadAddress);
+export const teamPilotCurveballSdk = strategySdk(teamPilotLaunchpadAddress);
 
 export function requireCurveballSdk() {
   if (!curveballSdk) throw new Error("Curveball deployment is not configured.");

@@ -12,6 +12,31 @@ export type TraderStats = {
   lastTrade: string | null;
 };
 
+export type RealizedPnlItem = {
+  tokenAddress: Address;
+  tokenName: string;
+  tokenSymbol: string;
+  tokenSlug: string | null;
+  realizedPnlWei: string;
+  realizedCostWei: string;
+  knownBalanceWei: string;
+  remainingCostWei: string;
+  marketState: "trading" | "ready" | "aborted" | "graduated";
+  realizedReturnPct: number | null;
+  tradeCount: number;
+  firstTrade: string | null;
+  lastTrade: string | null;
+  hasOutboundTransfers: boolean;
+  hasExternalTransfers: boolean;
+};
+
+export type RealizedPnlResponse = {
+  items: RealizedPnlItem[];
+  hasOutboundTransfers: boolean;
+  hasExternalTransfers: boolean;
+  asOfTime?: string | null;
+};
+
 export type SocialTrade = {
   id: string;
   traderAddress: Address;

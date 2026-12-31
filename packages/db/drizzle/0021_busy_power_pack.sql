@@ -1,0 +1,2 @@
+ALTER TABLE "curveball"."strategy_accounts" DROP CONSTRAINT "strategy_environment_check";--> statement-breakpoint
+ALTER TABLE "curveball"."strategy_accounts" ADD CONSTRAINT "strategy_environment_check" CHECK ("curveball"."strategy_accounts"."environment" = 'mainnet');
