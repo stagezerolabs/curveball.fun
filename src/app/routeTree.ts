@@ -2,6 +2,19 @@ type Route = {
   id: string;
   path: string;
   title: string;
+  search?: string;
+};
+
+type ResolvedRoute = Pick<Route, "id" | "title"> & {
+  params: Record<string, string>;
+  redirectTo?: string;
+};
+
+const pilotLaunchRoute = {
+  id: "pilotTeamPreview",
+  path: "/launch",
+  title: "Backed by Perp — Curveball",
+  search: "?type=strategy",
 };
 
 const routes: Route[] = [
@@ -17,8 +30,8 @@ const routes: Route[] = [
   { id: "docs", path: "/docs", title: "Docs — Curveball" },
   { id: "docsPage", path: "/docs/:slug", title: "Docs — Curveball" },
   { id: "market", path: "/markets/:address", title: "Market — Curveball" },
+  pilotLaunchRoute,
   { id: "launch", path: "/launch", title: "Launch — Curveball" },
-  { id: "pilotTeamPreview", path: "/launch/perp", title: "Backed by Perp — Curveball" },
   { id: "dashboard", path: "/dashboard", title: "Dashboard — Curveball" },
   {
     id: "trader",
@@ -56,13 +69,19 @@ function matchPath(
   return params;
 }
 
-export function resolveRoute(pathname: string) {
+export function resolveRoute(pathname: string, search = ""): ResolvedRoute {
   const normalized =
     pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  if (normalized === "/launch/perp") {
+    return { id: pilotLaunchRoute.id, params: {}, title: pilotLaunchRoute.title, redirectTo: routeHref(pilotLaunchRoute.id) };
+  }
+  const query = new URLSearchParams(search);
   for (const route of routes) {
     if (route.path === "*") continue;
     const params = matchPath(route.path, normalized);
-    if (params) return { id: route.id, params, title: route.title };
+    if (!params) continue;
+    if (route.search && !Array.from(new URLSearchParams(route.search)).every(([key, value]) => query.get(key) === value)) continue;
+    return { id: route.id, params, title: route.title };
   }
   const fallback = routes.find((route) => route.path === "*");
   if (!fallback) throw Error("Missing fallback route");
@@ -79,8 +98,9 @@ export function showsMarketTape(routeId: string) {
 export function routeHref(id: string, params: Record<string, string> = {}) {
   const route = routes.find((item) => item.id === id);
   if (!route || route.path === "*") throw Error(`Unknown route: ${id}`);
-  return route.path.replace(/:([^/]+)/g, (_, key) => {
+  const pathname = route.path.replace(/:([^/]+)/g, (_, key) => {
     if (params[key] === undefined) throw Error(`Missing route param: ${key}`);
     return encodeURIComponent(params[key]);
   });
+  return pathname + (route.search ?? "");
 }

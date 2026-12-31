@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getAccount, sendTransaction } from "@wagmi/core";
+import { routeHref } from "../../app/routeTree";
 import { formatUnits, isHex, toHex, zeroAddress, type Hash } from "viem";
 import { useAccount, usePublicClient, useSwitchChain } from "wagmi";
 import { useWalletAuth } from "../../lib/useWalletAuth";
@@ -54,7 +55,7 @@ export default function PilotManagementPage({ deployment, onBack }: { deployment
       <h1>Backed by Perp controls</h1>
       {query.isError ? <p role="alert">{query.error.message}</p> : query.isPending
         ? <p role="status">Checking the deployed launchpad…</p>
-        : <p>Launch the pilot token to start managing it. <a href="/launch/perp">Open pilot launch</a></p>}
+        : <p>Launch the pilot token to start managing it. <a href={routeHref("pilotTeamPreview")}>Open pilot launch</a></p>}
     </main>
   );
 }
@@ -231,7 +232,7 @@ function LaunchedPilotManagement({ plan, onBack }: { plan: PilotPlan; onBack?: (
 
       {chainQuery.isError && <p role="alert">{chainQuery.error.message}</p>}
       {chainQuery.isPending && <p role="status">Reading the deployed pilot contracts…</p>}
-      {state === null && <p className="pilot-manage-panel">The pilot is awaiting its invite-gated launch. <a href="/launch/perp">Open the pilot launch</a></p>}
+      {state === null && <p className="pilot-manage-panel">The pilot is awaiting its invite-gated launch. <a href={routeHref("pilotTeamPreview")}>Open the pilot launch</a></p>}
       {state && (
         <div className="pilot-manage-columns">
           <div>

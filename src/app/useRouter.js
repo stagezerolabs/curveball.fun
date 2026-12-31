@@ -1,16 +1,27 @@
 import { useEffect, useState } from "react";
 import { resolveRoute, routeHref } from "./routeTree";
 
+function readLocation() {
+  return window.location.pathname + window.location.search;
+}
+
 export function useRouter() {
-  const [pathname, setPathname] = useState(window.location.pathname);
+  const [location, setLocation] = useState(readLocation);
 
   useEffect(() => {
-    const sync = () => setPathname(window.location.pathname);
+    const sync = () => setLocation(readLocation());
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  const route = resolveRoute(pathname);
+  const { pathname, search } = new URL(window.location.origin + location);
+  const route = resolveRoute(pathname, search);
+
+  useEffect(() => {
+    if (!route.redirectTo || readLocation() !== location) return;
+    window.history.replaceState(window.history.state, "", route.redirectTo);
+    setLocation(route.redirectTo);
+  }, [location, route.redirectTo]);
 
   useEffect(() => {
     document.title = route.title;
@@ -18,9 +29,9 @@ export function useRouter() {
 
   function navigate(id, params) {
     const next = routeHref(id, params);
-    if (next === window.location.pathname) return;
+    if (next === readLocation()) return;
     window.history.pushState({}, "", next);
-    setPathname(next);
+    setLocation(next);
     window.scrollTo({ top: 0 });
   }
 

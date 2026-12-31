@@ -58,7 +58,7 @@ Use `bun run strategy:mainnet check` for live RISE, RISEx BTC/USDC, and Icarus d
 
 1. Set `RISEX_PILOT_CREATOR` and `RISEX_PILOT_OPERATOR` to the creator and vault operator. The same wallet may hold both roles. Set `RISEX_PILOT_VENUE_ACCOUNT` to the separate RISEx wallet dedicated to this token. Run `bun run strategy:mainnet account` to check that wallet's RISEx user ID, allowlists, perps positions, open orders and venue collateral.
 2. Run `bun run strategy:mainnet invite --out PRIVATE_PATH` outside the repository. This saves a random invite in a protected file and prints the public commitment. Set `RISEX_PILOT_INVITE_HASH` to that commitment. Share the code privately with the creator. The code appears in the launch transaction calldata, and the contract accepts it only from that wallet on the first launch. Run `bun run strategy:mainnet deploy` to simulate deployment. An authorized broadcast uses `bun run strategy:mainnet deploy --apply --account ACCOUNT` with the production deployer. Reconcile any interrupted broadcast from its Foundry journal.
-3. Rebuild the app and indexer with the deployment record. Open **Create → Backed by Perp** at `/launch/perp` and enter the private creator invite. Set up the token and review the strategy and fee. Connect the creator wallet, publish metadata if using local artwork, approve the exact USDC.e fee, then sign the launch. The CLI `prepare` command can inspect the proposed policy separately.
+3. Rebuild the app and indexer with the deployment record. Open **Create → Backed by Perp** at `/launch?type=strategy` and enter the private creator invite. Set up the token and review the strategy and fee. Connect the creator wallet, publish metadata if using local artwork, approve the exact USDC.e fee, then sign the launch. The CLI `prepare` command can inspect the proposed policy separately.
 4. Run `bun run strategy:mainnet register --transaction HASH` to review the canonical launch and account binding. Add `--apply` with the intended `SOCIAL_DATABASE_URL` to record it once in Postgres. The strategy starts paused with custody unverified.
 
 Funding and trading are a separate, manual activation step for this pilot. Use the dedicated
@@ -79,7 +79,7 @@ pilot has been registered with the backend.
 
 ### Team launch preview
 
-Share `/launch/perp` and one team code per teammate. Team codes open the same launch setup,
+Share `/launch?type=strategy` and one team code per teammate. Team codes open the same launch setup,
 asset and leverage controls, and draft review. Drafts stay in the browser. Live signing requires
 the private creator invite and designated creator wallet. To enable team codes on an app
 instance, set `RISEX_PILOT_TEAM_CODE_HASHES` on the
