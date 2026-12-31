@@ -45,6 +45,7 @@ export function strategyLaunchReviewHref(draft: StrategyPreviewDraft, minimumSpo
 }
 
 export type StrategyLaunchSelection = { marketId: string; side: string; leverage: string };
+const marketsPerPage = 5;
 
 export function StrategyLaunchControls({ selection, onChange, catalog, markets, status, disabled }: {
   selection: StrategyLaunchSelection;
@@ -55,14 +56,22 @@ export function StrategyLaunchControls({ selection, onChange, catalog, markets, 
   disabled?: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [requestedPage, setRequestedPage] = useState<number>();
   const byId = new Map(markets.map((market) => [market.id, market]));
+  const venueById = new Map(catalog?.markets.map(market => [market.id, market]));
   const preferred = strategyPreviewMarkets.flatMap(({ id }) => byId.get(id) ?? []);
+  const preferredIds = new Set(preferred.map(market => market.id));
+  const options = [...preferred, ...markets.filter(market => !preferredIds.has(market.id))];
+  const query = search.trim().toLowerCase();
+  const matches = query ? options.filter(market =>
+    market.name.toLowerCase().includes(query) || venueById.get(market.id)?.symbol.toLowerCase().includes(query),
+  ) : options;
+  const pageCount = Math.ceil(matches.length / marketsPerPage);
+  const selectedIndex = matches.findIndex(market => market.id === selection.marketId);
+  const selectedPage = Math.floor(Math.max(0, selectedIndex) / marketsPerPage);
+  const page = Math.min(requestedPage ?? selectedPage, Math.max(0, pageCount - 1));
+  const visibleMarkets = matches.slice(page * marketsPerPage, (page + 1) * marketsPerPage);
   const selected = byId.get(selection.marketId);
-  const extra = selected && !preferred.includes(selected) ? [selected] : [];
-  const featured = preferred.length ? [...preferred, ...extra] : [...extra, ...markets.filter(market => market.id !== selected?.id).slice(0, 7 - extra.length)];
-  const canSearch = markets.length > featured.length;
-  const query = canSearch ? search.trim().toLowerCase() : "";
-  const shown = query ? markets.filter(market => market.name.toLowerCase().includes(query)) : featured;
   const referenceStale = marketReferenceStale(catalog);
 
   function chooseMarket(market: PilotMarket) {
@@ -77,16 +86,21 @@ export function StrategyLaunchControls({ selection, onChange, catalog, markets, 
         <h2 id="strategy-market-label">Choose your perp</h2>
       </div>
       <div className="launch-strategy-field" role="group" aria-labelledby="strategy-market-label">
-        {canSearch && (
-          <input type="search" aria-label="Search RISEx markets" placeholder="Search RISEx markets"
-            value={search} onChange={event => setSearch(event.target.value)} />
-        )}
-        <div className={shown.length > 7 ? "strategy-market-grid pilot-market-results" : "strategy-market-grid"}>
-          {shown.map(option => <RisexMarketCard key={option.id} option={option}
-            market={catalog?.markets.find(market => market.id === option.id)} selected={selection.marketId === option.id}
+        <input type="search" aria-label="Search RISEx markets" placeholder="Search RISEx markets" value={search}
+          onChange={event => { setSearch(event.target.value); setRequestedPage(0); }} />
+        <div className="strategy-market-grid">
+          {visibleMarkets.map(option => <RisexMarketCard key={option.id} option={option}
+            market={venueById.get(option.id)} selected={selection.marketId === option.id}
             stale={referenceStale} onSelect={() => chooseMarket(option)} />)}
         </div>
-        {query && !shown.length && <p className="launch-field-help" role="status">No markets match your search.</p>}
+        {query && matches.length === 0 && <p className="launch-field-help" role="status">No markets match your search.</p>}
+        {pageCount > 1 && (
+          <nav className="market-pagination pilot-market-pagination" aria-label="Perp market pages">
+            <button type="button" disabled={page === 0} onClick={() => setRequestedPage(page - 1)}>Previous</button>
+            <span role="status">Page {page + 1} of {pageCount}</span>
+            <button type="button" disabled={page === pageCount - 1} onClick={() => setRequestedPage(page + 1)}>Next</button>
+          </nav>
+        )}
         {status && <p className="launch-field-help" role="status">{status}</p>}
       </div>
       <div className="launch-strategy-options strategy-direction-cards" role="group" aria-label="Position direction">

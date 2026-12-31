@@ -16,11 +16,13 @@ function Toast({
   tone,
   duration,
   onDone,
+  dismissible = true,
 }: {
   message: string;
   tone: string;
   duration: number;
   onDone: () => void;
+  dismissible?: boolean;
 }) {
   useEffect(() => {
     const timeout = setTimeout(onDone, duration);
@@ -35,13 +37,18 @@ function Toast({
     >
       <span className="trade-toast-dot" aria-hidden="true" />
       <span className="trade-toast-text">{message}</span>
-      {isError && (
+      {isError && dismissible && (
         <button type="button" onClick={onDone} aria-label="Dismiss error">
           ×
         </button>
       )}
     </div>
   );
+}
+
+export function ActionNotice({ message, error, onDone }: { message: string; error: boolean; onDone: () => void }) {
+  return <Toast message={message} tone={error ? "error" : toastTone(message)}
+    duration={error ? ERROR_TOAST_MS : TOAST_MS} onDone={onDone} dismissible={false} />;
 }
 
 // Trade, fee-claim, and error messages toast in, hold briefly, and leave.

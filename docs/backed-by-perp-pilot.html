@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="How Curveball’s deployed Backed by Perp pilot connects a token to a RISEx position and uses settled profits for token buybacks.">
+    <title>Backed by Perp pilot | Curveball</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1c281f;
+        --muted: #526054;
+        --surface: #e8ebe2;
+        --panel: #f3f5ee;
+        --line: #cbd2c5;
+        --accent: #45611d;
+        background: var(--surface);
+        color: var(--ink);
+        font: 16px/1.6 system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      main { width: min(100% - 2rem, 760px); margin: 0 auto; padding: 3rem 0 4rem; }
+      header { border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; }
+      h1, h2, h3 { line-height: 1.2; }
+      h1 { font-size: clamp(2.25rem, 7vw, 3.5rem); letter-spacing: -.045em; margin: .35rem 0 1rem; }
+      h2 { font-size: 1.5rem; margin: 0 0 .75rem; }
+      h3 { font-size: 1rem; margin: 0 0 .25rem; }
+      p { margin: 0 0 .8rem; }
+      header p:last-child, section p:last-child, li p:last-child { margin-bottom: 0; }
+      .eyebrow { color: var(--accent); font-size: .875rem; font-weight: 700; }
+      .intro { color: var(--muted); font-size: 1.125rem; }
+      section { margin-top: 2rem; }
+      .flow { display: grid; gap: .5rem; margin: 1rem 0 0; padding-inline-start: 1.5rem; }
+      .flow li { background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; padding: .85rem 1rem; }
+      .flow li::marker { color: var(--accent); font-weight: 700; }
+      .examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+      .examples article { background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; }
+      .note { border-inline-start: 3px solid var(--accent); padding-inline-start: 1rem; }
+      a { color: var(--accent); text-underline-offset: .18em; }
+      a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      @media print { :root { background: white; } main { width: 100%; padding: 0; } li, article { break-inside: avoid; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Curveball · RISE Mainnet pilot</p>
+        <h1>Backed by Perp</h1>
+        <p class="intro">A Curveball token can have a dedicated BTC perpetual strategy on RISEx. Eligible profits from closed and settled trades fund buybacks of that same token.</p>
+      </header>
+
+      <section aria-labelledby="activation">
+        <h2 id="activation">From token launch to live position</h2>
+        <ol class="flow">
+          <li>
+            <h3>Launch the token</h3>
+            <p>The admin wallet signs the launch on RISE Mainnet. The contract links the token to a dedicated RISEx account and records BTC/USDC, the chosen long or short direction, a 1× leverage limit, and a margin cap of up to 100 USDC.e. The 1 USDC.e launch fee pays for the launch. The strategy starts unfunded, with a 0% allocation from creator trading fees.</p>
+          </li>
+          <li>
+            <h3>Fund the strategy</h3>
+            <p>After launch, open <strong>Fund strategy and open position</strong>. The creator deposits USDC.e into the vault, and the vault operator sends it to the dedicated trading wallet within the collateral cap. The owner of that wallet signs the deposit into RISEx.</p>
+          </li>
+          <li>
+            <h3>Open the position on RISEx</h3>
+            <p>Use the dedicated wallet to place the configured 1× isolated order on RISEx. With a 10 USDC.e cap, the policy allows up to 10 USDC.e in position size at 1×, subject to the venue’s minimum order size. The position goes live when the order fills.</p>
+          </li>
+          <li>
+            <h3>Close and settle</h3>
+            <p>Close the position on RISEx and withdraw the remaining collateral to the dedicated wallet. After accounting for trading fees and funding, the wallet approves the vault to pull the returned amount. The operator then settles the exit and records the net result.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="settlement">
+        <h2 id="settlement">What happens to the money</h2>
+        <p>Suppose the vault sends 10 USDC.e to RISEx. These examples show the amount returned after fees and funding.</p>
+        <div class="examples">
+          <article>
+            <h3>12 USDC.e comes back</h3>
+            <p>The vault restores 10 USDC.e to strategy funding. If there are no prior losses, the other 2 USDC.e goes into the token’s buyback budget.</p>
+          </article>
+          <article>
+            <h3>7 USDC.e comes back</h3>
+            <p>The vault restores 7 USDC.e to strategy funding and records a 3 USDC.e loss. Future profits cover that loss before any surplus goes to buybacks.</p>
+          </article>
+        </div>
+        <p style="margin-top: 1rem">Liquidation can reduce the amount returned, potentially to zero. Once the token graduates and its pool meets the contract’s eligibility checks, the operator can spend the buyback budget to buy the token from its pool and burn what was bought.</p>
+      </section>
+
+      <section class="note" aria-labelledby="holders">
+        <h2 id="holders">What holders get</h2>
+        <p>Holders can benefit indirectly from buybacks and burns. They do not own a share of the RISEx position and cannot redeem their tokens for its collateral. The token trades in its own market, with no guaranteed price or price floor. Opening, closing, and settling the position require wallet actions in this pilot.</p>
+      </section>
+
+      <section aria-labelledby="references">
+        <h2 id="references">Implementation references</h2>
+        <ul>
+          <li><a href="../deploy/README.md#risex-mainnet-pilot">Mainnet pilot runbook</a></li>
+          <li><a href="../deployments/4153/risex-pilot-deployment.json">Verified mainnet deployment and wallet bindings</a></li>
+          <li><a href="../contracts/contracts/strategy/CurveUsdcStrategyPilot.sol">Pilot launch contract</a></li>
+          <li><a href="../contracts/contracts/strategy/CurveStrategyVault.sol">Vault funding, settlement, and buyback contract</a></li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

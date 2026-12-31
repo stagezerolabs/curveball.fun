@@ -41,14 +41,14 @@ function AddressLink({ value }: { value: string }) {
   return <a title={value} href={explorer("address", value)} target="_blank" rel="noreferrer">{value}</a>;
 }
 
-export default function PilotManagementPage({ deployment }: { deployment: PilotDeployment }) {
+export default function PilotManagementPage({ deployment, onBack }: { deployment: PilotDeployment; onBack?: () => void }) {
   const client = usePublicClient({ chainId: deployment.chainId });
   const query = useQuery({
     queryKey: ["pilot", deployment.launchpad, "launched"],
     queryFn: () => readLaunchedPilot(client!, deployment),
     enabled: Boolean(client), refetchInterval: 12_000, retry: false,
   });
-  if (query.data) return <LaunchedPilotManagement plan={query.data} />;
+  if (query.data) return <LaunchedPilotManagement plan={query.data} onBack={onBack} />;
   return (
     <main className="page-main wrap pilot-manage">
       <h1>Backed by Perp controls</h1>
@@ -59,7 +59,7 @@ export default function PilotManagementPage({ deployment }: { deployment: PilotD
   );
 }
 
-function LaunchedPilotManagement({ plan }: { plan: PilotPlan }) {
+function LaunchedPilotManagement({ plan, onBack }: { plan: PilotPlan; onBack?: () => void }) {
   const wallet = useAccount();
   const client = usePublicClient({ chainId: plan.chainId });
   const session = useWalletSession();
@@ -205,7 +205,8 @@ function LaunchedPilotManagement({ plan }: { plan: PilotPlan }) {
     <main className="page-main wrap pilot-manage">
       <header className="pilot-manage-header">
         <div>
-          <a href="/admin/strategy">Strategy monitoring</a>
+          {onBack ? <button type="button" className="pilot-review-edit" onClick={onBack}>Back to launch</button>
+            : <a href="/admin/strategy">Strategy monitoring</a>}
           <h1>Backed by Perp controls</h1>
           <p>{plan.metadata.name} · ${plan.metadata.symbol} · 1× isolated {plan.side} BTC/USDC</p>
         </div>

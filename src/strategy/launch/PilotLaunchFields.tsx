@@ -9,19 +9,17 @@ export type PilotDraftFields = StrategyLaunchSelection & {
   name: string;
   symbol: string;
   margin: string;
-  metadataMode: "artwork" | "uri";
   artwork: File | null;
   bio: string;
-  uri: string;
 };
 
 export const emptyPilotDraft: PilotDraftFields = {
-  name: "", symbol: "", marketId: pilotLaunchMarket.id, leverage: "1", side: "", margin: "", metadataMode: "artwork", artwork: null, bio: "", uri: "",
+  name: "", symbol: "", marketId: pilotLaunchMarket.id, leverage: "1", side: "", margin: "", artwork: null, bio: "",
 };
 
 const marginPresets = [10_000_000n, 25_000_000n, 50_000_000n];
 
-export function PilotLaunchFields({ value, onChange, disabled, maxMarginRaw, markets, marketStatus, catalog, artworkPreview }: {
+export function PilotLaunchFields({ value, onChange, disabled, maxMarginRaw, markets, marketStatus, catalog, artworkPreview, imageUploading, imageError, onRetryImage }: {
   value: PilotDraftFields;
   onChange: (value: PilotDraftFields) => void;
   disabled?: boolean;
@@ -30,6 +28,9 @@ export function PilotLaunchFields({ value, onChange, disabled, maxMarginRaw, mar
   marketStatus?: string;
   catalog?: RisexCatalog;
   artworkPreview?: string;
+  imageUploading: boolean;
+  imageError?: string;
+  onRetryImage: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const marginInput = useRef<HTMLInputElement>(null);
@@ -64,41 +65,32 @@ export function PilotLaunchFields({ value, onChange, disabled, maxMarginRaw, mar
             </span>
           </label>
         </div>
-        <label>Metadata source
-          <select value={value.metadataMode} onChange={event => set({ metadataMode: event.target.value === "uri" ? "uri" : "artwork" })}>
-            <option value="artwork">Use token artwork</option>
-            <option value="uri">Use an existing metadata URL</option>
-          </select>
-        </label>
-        {value.metadataMode === "artwork" ? (
-          <>
-            <div className="pilot-workspace-artwork">
-              <label className="pilot-workspace-file-label">
-                <input ref={fileInput} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Artwork" aria-describedby={artworkHelp}
-                  onChange={event => set({ artwork: event.target.files?.[0] ?? null })} />
-                {artworkPreview && <img className="strategy-pilot-artwork" src={artworkPreview} alt="Selected token artwork" />}
-                <span className="pilot-workspace-artwork-copy">
-                  <strong>{value.artwork ? "Replace artwork" : "Choose artwork"}</strong>
-                  <small id={artworkHelp}>{value.artwork?.name ?? "PNG, JPEG, or WebP · up to 2 MB"}</small>
-                </span>
-              </label>
-              {value.artwork && <button className="launch-remove-image" type="button" onClick={() => {
-                set({ artwork: null });
-                if (fileInput.current) {
-                  fileInput.current.value = "";
-                  fileInput.current.focus();
-                }
-              }}>Remove artwork</button>}
-            </div>
-            <label>Token bio
-              <textarea value={value.bio} onChange={event => set({ bio: event.target.value })} maxLength={160} placeholder="Optional" />
-            </label>
-          </>
-        ) : (
-          <label>Metadata URL
-            <input value={value.uri} onChange={event => set({ uri: event.target.value })} spellCheck={false} required placeholder="ipfs://… or https://…" />
+        <div className="pilot-workspace-artwork">
+          <label className="pilot-workspace-file-label">
+            <input ref={fileInput} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp" aria-label={value.artwork ? "Change preview image" : "Add image"} aria-describedby={value.artwork ? undefined : artworkHelp}
+              onChange={event => set({ artwork: event.target.files?.[0] ?? null })} />
+            {artworkPreview && <img className="strategy-pilot-artwork" src={artworkPreview} alt="Selected token artwork" />}
+            <span className="pilot-workspace-artwork-copy">
+              <strong>{value.artwork ? "Change preview image" : "Add image"}</strong>
+              {!value.artwork && <small id={artworkHelp}>PNG, JPEG, or WebP · up to 2 MB</small>}
+            </span>
           </label>
-        )}
+          {value.artwork && <button className="launch-remove-image" type="button" onClick={() => {
+            set({ artwork: null });
+            if (fileInput.current) {
+              fileInput.current.value = "";
+              fileInput.current.focus();
+            }
+          }}>Remove image</button>}
+        </div>
+        {imageUploading && <p role="status">Uploading image…</p>}
+        {imageError && <div>
+          <p className="launch-field-error" role="alert">{imageError}</p>
+          <button className="launch-remove-image" type="button" onClick={onRetryImage}>Retry upload</button>
+        </div>}
+        <label>Token bio
+          <textarea value={value.bio} onChange={event => set({ bio: event.target.value })} maxLength={160} placeholder="Optional" />
+        </label>
       </section>
 
       <section className="launch-form-group pilot-workspace-field-section">

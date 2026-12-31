@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { getAccount, writeContract } from "@wagmi/core";
 import { formatUnits, zeroAddress, type Hash, type Hex, type PublicClient } from "viem";
-import { useAccount, useBalance, usePublicClient, useReadContract, useSwitchChain } from "wagmi";
+import { useAccount, usePublicClient, useReadContract, useSwitchChain } from "wagmi";
 import { useWalletAuth } from "../../lib/useWalletAuth";
+import { getWalletSession } from "../../lib/walletSession";
+import { readableError } from "../../lib/errors";
 import { ArrowIcon } from "../../components/ArrowIcon";
+import { ActionNotice } from "../../components/ActionToast";
 import { activeExplorerUrl, wagmiConfig } from "../../lib/web3";
 import { publishTokenMetadata, uploadArtworkImage } from "../../lib/artworkUpload";
 import { erc20Abi } from "../../sdk/contracts";
 import { socialApiBaseUrl } from "../../social/config";
+import { useSocialAuth } from "../../social/useSocialAuth";
 import { useRisexMarkets } from "../useRisexMarkets";
+import PilotManagementPage from "../management/PilotManagementPage";
 import { isCreatorInvite, pilotAbi, pilotLaunchMarket, teamPilotAbi, teamPilotMaxLeverage, validPilotInvite, type PilotDeployment, type PilotMarket, type TeamPilotDeployment } from "./pilotPlan";
 import { pilotLaunchDraft } from "./pilotLaunchDraft";
 import { emptyPilotDraft, PilotLaunchFields } from "./PilotLaunchFields";
@@ -18,10 +24,19 @@ import "./strategyPilot.css";
 type Pending = { hash: Hash; action: "approval" | "launch" };
 type Review = ReturnType<typeof pilotLaunchDraft> & { fee: bigint; market: PilotMarket; leverage: number };
 type Access = "team" | "creator";
+type ImageUpload = { file: File; cid: string } | { file: File; error: string };
 
 const sameAddress = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 const amount = (value: bigint) => formatUnits(value, 6) + " USDC.e";
 const matchesDeployedStrategy = (market: PilotMarket, leverage: number) => market.id === pilotLaunchMarket.id && market.name === pilotLaunchMarket.name && leverage === pilotLaunchMarket.maxLeverage;
+
+function rememberInvite(key: string, code?: string) {
+  try {
+    if (code) sessionStorage.setItem(key, code);
+    else sessionStorage.removeItem(key);
+  }
+  catch { /* The invite still works without browser storage. */ }
+}
 
 function storedPending(key: string): Pending | undefined {
   try {
@@ -81,8 +96,10 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
   const [pendingTeamInvite, setPendingTeamInvite] = useState<Hex>();
   const deployment = teamBinding ?? legacyDeployment;
   const publicDeployment = teamDeployment ?? legacyDeployment;
+  const inviteKey = `curveball:pilot-invite:${publicDeployment.chainId}:${publicDeployment.launchpad.toLowerCase()}`;
   const client = usePublicClient({ chainId: publicDeployment.chainId });
   const { login } = useWalletAuth();
+  const { ensureAuthenticated } = useSocialAuth();
   const { switchChainAsync, isPending: switching } = useSwitchChain();
   const [code, setCode] = useState("");
   const [access, setAccess] = useState<Access>();
@@ -104,19 +121,26 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
   const [invite, setInvite] = useState<Hex>();
   const [fields, setFields] = useState(emptyPilotDraft);
   const [artworkPreview, setArtworkPreview] = useState<string>();
+  const [imageUpload, setImageUpload] = useState<ImageUpload>();
+  const [imageRetry, setImageRetry] = useState(0);
   const [review, setReview] = useState<Review>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const clearStatus = useCallback(() => setStatus(""), []);
+  const clearError = useCallback(() => setError(""), []);
   const [busy, setBusy] = useState(false);
   const pendingKey = "curveball:pilot-launch:" + deployment.launchpad.toLowerCase() + (teamBinding ? ":" + deployment.creator.toLowerCase() : "");
   const [pending, setPending] = useState(() => storedPending(pendingKey));
   const [finished, setFinished] = useState(false);
+  const [showManagement, setShowManagement] = useState(false);
+  const [walletDialogOpen, setWalletDialogOpen] = useState(false);
   const sending = useRef(false);
+  const teamCode = useRef<string>();
   const upload = useRef<AbortController | null>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const { data: token, refetch, isError: tokenError } = useReadContract({
     address: deployment.launchpad, abi: pilotAbi, chainId: deployment.chainId, functionName: "pilotToken",
-    query: { enabled: access === "creator" && !teamBinding },
+    query: { enabled: !teamBinding && (access === "creator" || (access === "team" && !teamDeployment && sameAddress(wallet.address, deployment.creator))) },
   });
   const teamTokenLookup = useReadContract({
     address: deployment.launchpad, abi: teamPilotAbi, chainId: deployment.chainId, functionName: "pilotCreators",
@@ -138,17 +162,16 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     args: [deployment.creator, deployment.launchpad], query: { enabled: canSignReview, retry: false },
   });
   const invitedWallet = sameAddress(wallet.address, deployment.creator);
-  const showWalletChecks = canSignReview && invitedWallet && wallet.chainId === deployment.chainId;
-  const collateralBalance = useReadContract({
-    address: deployment.collateral, abi: erc20Abi, chainId: deployment.chainId, functionName: "balanceOf",
-    args: [deployment.creator], query: { enabled: showWalletChecks, retry: false },
-  });
-  const gasBalance = useBalance({ address: deployment.creator, chainId: deployment.chainId, query: { enabled: showWalletChecks, retry: false } });
+  const creatorCanSign = canSignReview && invitedWallet && wallet.chainId === deployment.chainId;
   const maxMarginRaw = BigInt(publicDeployment.maxPilotMarginRaw);
   const launchFee = review?.fee ?? feeQuote.data ?? BigInt(publicDeployment.maxLaunchFeeRaw);
 
   useEffect(() => () => upload.current?.abort(), []);
-  const artwork = fields.metadataMode === "artwork" ? fields.artwork : null;
+  const artwork = fields.artwork;
+  const currentImageUpload = imageUpload?.file === artwork ? imageUpload : undefined;
+  const imageCid = currentImageUpload && "cid" in currentImageUpload ? currentImageUpload.cid : undefined;
+  const imageError = currentImageUpload && "error" in currentImageUpload ? currentImageUpload.error : undefined;
+  const imageUploading = Boolean(artwork && !currentImageUpload);
   useEffect(() => {
     if (!artwork) {
       setArtworkPreview(undefined);
@@ -158,6 +181,18 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     setArtworkPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [artwork]);
+  useEffect(() => {
+    if (!artwork) return;
+    const controller = new AbortController();
+    void uploadArtworkImage(artwork, { signal: controller.signal }).then(cid => {
+      if (!controller.signal.aborted) setImageUpload({ file: artwork, cid });
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) {
+        setImageUpload({ file: artwork, error: cause instanceof Error ? cause.message : "Image upload failed." });
+      }
+    });
+    return () => controller.abort();
+  }, [artwork, imageRetry]);
   const reviewing = Boolean(review);
   useEffect(() => {
     if (reviewing) reviewHeading.current?.focus();
@@ -171,13 +206,28 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     } catch { /* Confirmation still works during this visit. */ }
   }
 
-  function unlock(event: FormEvent) {
-    event.preventDefault();
-    const candidate = code.trim();
+  const run = useCallback(async (action: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try { await action(); }
+    catch (cause) {
+      setStatus("");
+      setError(cause instanceof Error ? cause.message : "This action could not be completed.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }, []);
+
+  const unlockInvite = useCallback((candidate: string) => {
     void run(async () => {
       if (teamDeployment && isCreatorInvite(candidate)) {
         setPendingTeamInvite(candidate);
-      } else if (!teamDeployment && validPilotInvite(candidate, deployment.creator, deployment.inviteHash)) {
+        setCode("");
+        return;
+      } else if (!teamDeployment && validPilotInvite(candidate, legacyDeployment.creator, legacyDeployment.inviteHash)) {
         setInvite(candidate);
         setAccess("creator");
       } else {
@@ -188,10 +238,24 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
         }).catch(() => null);
         const result = await response?.json().catch(() => null);
         if (!response?.ok || result?.allowed !== true) throw new Error(result?.error || "Couldn’t check the invite code. Try again.");
+        teamCode.current = candidate;
         setAccess("team");
       }
+      rememberInvite(inviteKey, candidate);
       setCode("");
     });
+  }, [inviteKey, legacyDeployment, run, teamDeployment]);
+
+  useEffect(() => {
+    let saved: string | null;
+    try { saved = sessionStorage.getItem(inviteKey); }
+    catch { return; }
+    if (saved) unlockInvite(saved);
+  }, [inviteKey, unlockInvite]);
+
+  function unlock(event: FormEvent) {
+    event.preventDefault();
+    unlockInvite(code.trim());
   }
 
   function openTeamLaunch() {
@@ -209,25 +273,11 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
       if (!sameAddress(getAccount(wagmiConfig).address, creator)) throw new Error("Reconnect the creator wallet and try again.");
       setTeamBinding({ ...teamDeployment, creator, expectedToken, venueAccount, inviteHash });
       setPending(storedPending("curveball:pilot-launch:" + teamDeployment.launchpad.toLowerCase() + ":" + creator.toLowerCase()));
+      rememberInvite(inviteKey, pendingTeamInvite);
       setInvite(pendingTeamInvite);
       setPendingTeamInvite(undefined);
       setAccess("creator");
     });
-  }
-
-  async function run(action: () => Promise<void>) {
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError("");
-    try { await action(); }
-    catch (cause) {
-      setStatus("");
-      setError(cause instanceof Error ? cause.message : "This action could not be completed.");
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
   }
 
   function reviewLaunch(event: FormEvent) {
@@ -240,10 +290,9 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
       if (!Number.isSafeInteger(leverage) || leverage < 1 || leverage > market.maxLeverage) {
         throw new Error("Enter whole-number leverage from 1× to " + market.maxLeverage + "× for this market.");
       }
-      const file = fields.metadataMode === "artwork" ? fields.artwork : null;
-      const draft = pilotLaunchDraft({
-        ...fields, uri: fields.metadataMode === "uri" ? fields.uri : "", artwork: file,
-      }, maxMarginRaw);
+      if (!fields.artwork) throw new Error("Choose token artwork before reviewing the launch.");
+      if (!imageCid) throw new Error(imageError || "Wait for the image to finish uploading.");
+      const draft = pilotLaunchDraft({ ...fields, uri: "" }, maxMarginRaw);
       let fee = launchFee;
       if (access === "creator" && (teamBinding || matchesDeployedStrategy(market, leverage))) {
         if (!client) throw new Error("RISE Mainnet is temporarily unavailable. Try again.");
@@ -255,40 +304,58 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     });
   }
 
-  function publishArtwork() {
-    const file = fields.artwork;
-    if (!review || review.uri || !file || !invite || !showWalletChecks) return;
+  function switchReviewToLivePilot() {
+    if (!review || teamBinding) return;
+    const market = pilotLaunchMarket;
+    const leverage = market.maxLeverage;
+    setFields(current => ({ ...current, marketId: market.id, leverage: String(leverage) }));
+    setReview(current => current ? { ...current, market, leverage } : current);
+    setError("");
+    setStatus("Review updated to BTC/USDC at 1× for the deployed pilot. Your token details and margin cap are unchanged.");
+  }
+
+  function authorizeLaunch() {
+    const acceptedCode = teamCode.current;
+    if (!client || !review || teamDeployment || !acceptedCode || !invitedWallet) return;
     void run(async () => {
-      setStatus("Publishing artwork and metadata to IPFS…");
-      const controller = new AbortController();
-      upload.current = controller;
-      try {
-        const imageCid = await uploadArtworkImage(file, { signal: controller.signal });
-        const uri = await publishTokenMetadata(imageCid, { name: review.name, symbol: review.symbol, bio: fields.bio, signal: controller.signal });
-        setReview({ ...review, uri });
-        setStatus("Metadata published. Review the URI before signing.");
-      } finally {
-        if (upload.current === controller) upload.current = null;
-      }
+      const creator = await ensureAuthenticated();
+      const session = getWalletSession(creator);
+      if (!session || !sameAddress(creator, deployment.creator)) throw new Error("Sign in with the pilot creator wallet.");
+      const response = await fetch(`${socialApiBaseUrl}/v1/strategy/pilot/authorize-launch`, {
+        method: "POST", credentials: "omit",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}`, "X-Curveball-Wallet-Address": creator },
+        body: JSON.stringify({ code: acceptedCode }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || "Couldn’t authorize the launch. Try again.");
+      if (!validPilotInvite(payload?.invite, deployment.creator, deployment.inviteHash)) throw new Error("The server’s launch authorization doesn’t match the deployed pilot.");
+      const conditions = await launchConditions(client, deployment, review.market, review.leverage);
+      if (!sameAddress(getAccount(wagmiConfig).address, creator)) throw new Error("Reconnect the pilot creator wallet and try again.");
+      setInvite(payload.invite);
+      setReview({ ...review, fee: conditions.fee });
+      setAccess("creator");
+      setWalletDialogOpen(true);
     });
   }
 
   function submitLaunch() {
-    if (!review?.uri || !invite || !client || !wallet.connector || !showWalletChecks || pending) return;
+    if (!review || !imageCid || !invite || !client || !wallet.connector || !creatorCanSign || pending) {
+      setStatus("");
+      setError("Check your launch setup and reconnect the creator wallet on RISE Mainnet.");
+      return;
+    }
     const connector = wallet.connector;
     void run(async () => {
-      setStatus("Rechecking the deployed contracts and token allowance…");
+      setStatus("Preparing your wallet request…");
       const conditions = await launchConditions(client, deployment, review.market, review.leverage);
       if (conditions.fee !== review.fee || review.marginCap > conditions.cap) {
         setReview(undefined);
         throw new Error("The launch fee or cap changed. Review the launch again.");
       }
       const { creator: account, collateral, expected, fee } = conditions;
-      const [balance, approved] = await Promise.all([
-        client.readContract({ address: collateral, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
-        client.readContract({ address: collateral, abi: erc20Abi, functionName: "allowance", args: [account, deployment.launchpad] }),
-      ]);
-      if (balance < fee) throw new Error("The creator wallet needs " + amount(fee) + " for the launch fee, plus ETH for gas.");
+      const approved = await client.readContract({
+        address: collateral, abi: erc20Abi, functionName: "allowance", args: [account, deployment.launchpad],
+      });
       const action = approved === fee ? "launch" : "approval";
       if ((allowance.data === fee) !== (action === "launch")) {
         await allowance.refetch();
@@ -297,7 +364,20 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
       const approvalRequest = {
         address: collateral, abi: erc20Abi, functionName: "approve", args: [deployment.launchpad, fee], account,
       } as const;
-      const metadata = { name: review.name, symbol: review.symbol, uri: review.uri };
+      let uri = review.uri;
+      if (action === "launch" && !uri) {
+        setStatus("Preparing token metadata…");
+        const controller = new AbortController();
+        upload.current = controller;
+        try {
+          uri = await publishTokenMetadata(imageCid, { name: review.name, symbol: review.symbol, bio: fields.bio, signal: controller.signal });
+          if (controller.signal.aborted) return;
+          setReview({ ...review, uri });
+        } finally {
+          if (upload.current === controller) upload.current = null;
+        }
+      }
+      const metadata = { name: review.name, symbol: review.symbol, uri };
       const launch = teamBinding ? {
         mode: "team",
         request: {
@@ -313,18 +393,6 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
           ], account,
         },
       } as const;
-      try {
-        if (action === "approval") {
-          if (!(await client.simulateContract(approvalRequest)).result) throw new Error("Approval unavailable.");
-        } else {
-          const simulated = launch.mode === "team"
-            ? await client.simulateContract(launch.request)
-            : await client.simulateContract(launch.request);
-          if (!sameAddress(simulated.result, expected)) throw new Error("Unexpected token.");
-        }
-      } catch {
-        throw new Error("The transaction failed simulation. Check your balances, invite, and launch settings.");
-      }
       const active = getAccount(wagmiConfig);
       if (!sameAddress(active.address, account) || active.connector?.uid !== connector.uid ||
           await connector.getChainId() !== deployment.chainId) throw new Error("Reconnect the creator wallet on RISE Mainnet.");
@@ -338,8 +406,12 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
             : await writeContract(wagmiConfig, { ...launch.request, ...walletRequest });
         rememberPending({ hash, action });
         setStatus("Transaction submitted. Check its confirmation to continue.");
-      } catch {
-        throw new Error("The wallet returned no transaction hash. Check its activity before retrying.");
+      } catch (cause) {
+        if (readableError(cause) === "Request cancelled in your wallet.") throw new Error("Request cancelled in your wallet. You can try again.");
+        if (action === "launch" && cause instanceof Error && /transfer amount exceeds balance/i.test(cause.message)) {
+          throw new Error(`Your creator wallet needs ${amount(fee)} on RISE Mainnet to pay the launch fee.`);
+        }
+        throw new Error("The wallet didn’t return a transaction hash. Check its activity before retrying.");
       }
     });
   }
@@ -390,7 +462,11 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
                     void switchChainAsync({ chainId: publicDeployment.chainId }).catch(() => setError("Switch to RISE Mainnet in your wallet and try again."));
                   }}>Switch to RISE Mainnet</button>
                 ) : <button className="primary-button" disabled={busy || !client} onClick={openTeamLaunch}>{busy ? "Checking wallet…" : "Verify creator wallet"}</button>}
-              <button className="strategy-pilot-edit" type="button" disabled={busy} onClick={() => { setPendingTeamInvite(undefined); setError(""); }}>Use another invite</button>
+              <button className="strategy-pilot-edit" type="button" disabled={busy} onClick={() => {
+                rememberInvite(inviteKey);
+                setPendingTeamInvite(undefined);
+                setError("");
+              }}>Use another invite</button>
             </section>
           ) : <form className="launch-form strategy-pilot-panel" aria-label="Backed by Perp invite" onSubmit={unlock}>
             <label htmlFor="pilot-invite">Invite code</label>
@@ -406,11 +482,13 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
   }
 
   const isCreator = access === "creator";
-  const launchConfirmed = isCreator && launchedToken;
+  const launchConfirmed = (isCreator || (access === "team" && !teamDeployment && invitedWallet)) && launchedToken;
+  const walletDialogVisible = canSignReview && walletDialogOpen && !launchConfirmed;
+  if (launchConfirmed && showManagement) {
+    return <PilotManagementPage deployment={deployment} onBack={() => setShowManagement(false)} />;
+  }
   const currentStep = launchConfirmed ? "launched" : review || (isCreator && pending) ? "review" : "setup";
-  const feeCovered = review && collateralBalance.data !== undefined ? collateralBalance.data >= review.fee : undefined;
-  const hasGas = gasBalance.data === undefined ? undefined : gasBalance.data.value > 0n;
-  const needsFunds = feeCovered === false || hasGas === false;
+  const feeApproved = review?.fee !== undefined && allowance.data === review.fee;
   const selectedMarket = review?.market ?? markets.find(market => market.id === fields.marketId);
   const selectedLeverage = review?.leverage ?? Number(fields.leverage);
   const marketStatus = catalog.isPending || Boolean(teamDeployment && allowedMarkets.isPending && reportedMarkets.length) ? "Loading RISEx markets…"
@@ -420,7 +498,7 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     : undefined;
   const steps = [
     { id: "setup", label: "Set up token" },
-    { id: "review", label: isCreator ? "Review and sign" : "Review draft" },
+    { id: "review", label: isCreator ? "Review and sign" : "Launch review" },
     ...(isCreator ? [{ id: "launched", label: "Manage strategy" }] : []),
   ];
 
@@ -428,7 +506,7 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
     <main className="strategy-pilot-page pilot-workspace-page">
       <div className="launch-layout strategy-pilot-layout pilot-workspace-layout">
         <header className="pilot-workspace-header">
-          <h1>Set up a token with a dedicated perpetual strategy on RISEx.</h1>
+          <h1>Launch with a perp strategy</h1>
           <ol className="pilot-workspace-steps" aria-label="Launch progress">
             {steps.map(step => (
               <li key={step.id} aria-current={currentStep === step.id ? "step" : undefined}>{step.label}</li>
@@ -441,12 +519,12 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
             {launchConfirmed ? (
               <section className="strategy-pilot-panel pilot-workspace-review">
                 <h2>{(launchedName || review?.name || "Pilot token") + " is live"}</h2>
-                <p>{teamBinding ? "The strategy can be activated after the operator verifies and registers this launch." : "Open the market or go to the pilot controls to fund and activate the strategy."}</p>
-                <a className="primary-button" href={"/markets/" + launchedToken}>Open market</a>
-                {!teamBinding && <a href="/admin/strategy/pilot">Manage pilot</a>}
+                <p>{teamBinding ? "The strategy can be activated after the operator verifies and registers this launch." : "Fund the strategy in pilot controls, then use the dedicated wallet to submit the BTC/USDC order on RISEx."}</p>
+                {!teamBinding && <button className="primary-button" type="button" onClick={() => setShowManagement(true)}>Fund strategy and open position</button>}
+                <a className={teamBinding ? "primary-button" : undefined} href={"/markets/" + launchedToken}>Open token market</a>
                 <a href={activeExplorerUrl + "/address/" + launchedToken}>View token on RISE Explorer</a>
               </section>
-            ) : isCreator && pending ? (
+            ) : isCreator && pending && !review ? (
               <section className="strategy-pilot-panel pilot-workspace-review">
                 <h2>{pending.action === "approval" ? "Confirm launch fee approval" : "Confirm token launch"}</h2>
                 <p>{pending.action === "approval" ? "Once the approval confirms, you can sign the token launch." : "Once the launch confirms, you can open the market and manage the strategy."}</p>
@@ -454,7 +532,10 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
                 <button className="primary-button" disabled={busy || !client} onClick={checkReceipt}>Check confirmation</button>
               </section>
             ) : review ? (
-              <section className="strategy-pilot-panel pilot-workspace-review" aria-label={isCreator ? "Review pilot launch" : "Review preview draft"}>
+              <section className="strategy-pilot-panel pilot-workspace-review" aria-label="Launch review">
+                <button className="pilot-review-edit" type="button" disabled={busy} onClick={() => { setReview(undefined); setError(""); setStatus(""); }}>
+                  <ArrowIcon direction="left" /> Edit launch details
+                </button>
                 <h2 ref={reviewHeading} tabIndex={-1}>Review {review.name} <small>${review.symbol}</small></h2>
                 <dl className="pilot-workspace-data">
                   <div><dt>Strategy</dt><dd>{review.market.name} · {review.leverage}× {review.side}</dd></div>
@@ -462,63 +543,84 @@ export default function StrategyPilotPage({ deployment: legacyDeployment, teamDe
                   <div><dt>Position size at cap</dt><dd>{amount(review.marginCap * BigInt(review.leverage))}</dd></div>
                   <div><dt>Launch fee</dt><dd>{amount(review.fee)} · plus gas</dd></div>
                   <div><dt>Initial token buy and fee allocation</dt><dd>0</dd></div>
-                  <div><dt>Metadata</dt><dd>{review.uri || fields.artwork?.name}</dd></div>
                 </dl>
                 {canSignReview ? (
+                  <Dialog.Root open={walletDialogVisible} onOpenChange={open => {
+                    if (!busy) setWalletDialogOpen(open);
+                  }}>
+                    <Dialog.Trigger className="primary-button">{pending ? "View transaction status" : "Continue to wallet"}</Dialog.Trigger>
+                    <Dialog.Portal>
+                      <Dialog.Backdrop className="launch-modal-backdrop" />
+                      <Dialog.Popup className="launch-modal dismissible pilot-wallet-dialog">
+                        <Dialog.Close type="button" className="launch-modal-close" aria-label="Close wallet dialog" disabled={busy}>×</Dialog.Close>
+                          <Dialog.Title>Confirm launch</Dialog.Title>
+                          <dl className="launch-fee-review-amounts pilot-wallet-cost">
+                            <div><dt>Launch fee</dt><dd>{amount(review.fee)} + gas</dd></div>
+                          </dl>
+                          {pending ? (
+                            <>
+                              <p>{pending.action === "approval" ? "Confirm the fee approval before signing the launch." : "Check the launch transaction before funding the strategy."}</p>
+                              <a href={activeExplorerUrl + "/tx/" + pending.hash} target="_blank" rel="noreferrer">View transaction</a>
+                              <button className="primary-button" type="button" disabled={busy || !client} onClick={checkReceipt}>Check confirmation</button>
+                            </>
+                          ) : !wallet.address ? (
+                            <button className="primary-button" onClick={login}>Connect creator wallet</button>
+                          ) : !invitedWallet ? (
+                            <p>Switch to the creator wallet shown under Wallets and contracts.</p>
+                          ) : wallet.chainId !== deployment.chainId ? (
+                            <button className="primary-button" disabled={switching} onClick={() => {
+                              setError("");
+                              void switchChainAsync({ chainId: deployment.chainId }).catch(() => setError("Switch to RISE Mainnet in your wallet and try again."));
+                            }}>Switch to RISE Mainnet</button>
+                          ) : allowance.isError ? (
+                            <button className="primary-button" disabled={allowance.isFetching} onClick={() => void allowance.refetch()}>Retry allowance check</button>
+                          ) : allowance.isPending ? (
+                            <p role="status">Checking launch fee approval…</p>
+                          ) : (
+                            <>
+                              <p>{feeApproved ? "Step 2 of 2 · Sign the token launch" : "Step 1 of 2 · Approve the launch fee"}</p>
+                              <button className="primary-button" type="button" disabled={busy || !client} aria-busy={busy} onClick={submitLaunch}>
+                                {busy ? "Waiting for confirmation…" : feeApproved ? "Sign launch in wallet" : "Approve launch fee in wallet"}
+                              </button>
+                            </>
+                          )}
+                        <span className="visually-hidden" role="alert">{error}</span>
+                        <span className="visually-hidden" role="status">{error ? "" : status}</span>
+                      </Dialog.Popup>
+                      {(error || status) && (
+                        <div className="toast-stack pilot-wallet-toasts" aria-hidden="true">
+                          <ActionNotice key={error || status} message={error || status} error={Boolean(error)} onDone={error ? clearError : clearStatus} />
+                        </div>
+                      )}
+                    </Dialog.Portal>
+                  </Dialog.Root>
+                ) : !teamDeployment ? (
                   <div className="pilot-workspace-sign">
-                    <h3>Wallet and transactions</h3>
-                    {showWalletChecks && (
-                      <dl className="pilot-workspace-data">
-                        <div><dt>Creator USDC.e</dt><dd>{collateralBalance.data === undefined ? "Unavailable" : amount(collateralBalance.data)}</dd></div>
-                        <div><dt>RISE ETH for gas</dt><dd>{hasGas === undefined ? "Unavailable" : hasGas ? "Balance available" : "Balance required"}</dd></div>
-                      </dl>
-                    )}
-                    {feeCovered === false && <p role="status">Add {amount(review.fee)} for the launch fee. The cap is funded separately after launch.</p>}
-                    {hasGas === false && <p role="status">Add ETH on RISE Mainnet to pay for gas.</p>}
-                    {showWalletChecks && needsFunds && (
-                      <button className="strategy-pilot-edit" type="button" disabled={collateralBalance.isFetching || gasBalance.isFetching} onClick={() => {
-                        void collateralBalance.refetch();
-                        void gasBalance.refetch();
-                      }}>Refresh wallet balances</button>
-                    )}
-                    {!wallet.address ? (
-                      <button className="primary-button" onClick={login}>Connect creator wallet</button>
-                    ) : !invitedWallet ? (
-                      <p>Switch to the creator wallet shown under Pilot details.</p>
-                    ) : wallet.chainId !== deployment.chainId ? (
-                      <button className="primary-button" disabled={switching} onClick={() => {
-                        setError("");
-                        void switchChainAsync({ chainId: deployment.chainId }).catch(() => setError("Switch to RISE Mainnet in your wallet and try again."));
-                      }}>Switch to RISE Mainnet</button>
-                    ) : !review.uri ? (
-                      <button className="primary-button" disabled={busy} onClick={publishArtwork}>Publish artwork and metadata</button>
-                    ) : allowance.isError ? (
-                      <button className="primary-button" disabled={allowance.isFetching} onClick={() => void allowance.refetch()}>Retry allowance check</button>
-                    ) : (
-                      <>
-                        <p>{allowance.data === review.fee ? "Fee allowance is ready. Sign the token launch in your wallet." : "Approve the exact launch fee first, then sign a separate launch transaction."}</p>
-                        <button className="primary-button" disabled={busy || !client || allowance.isPending || needsFunds} onClick={submitLaunch}>
-                          {allowance.data === review.fee ? "Sign launch in wallet" : "Approve launch fee in wallet"}
-                        </button>
-                      </>
-                    )}
+                    {!wallet.address ? <button className="primary-button" type="button" onClick={login}>Connect creator wallet</button>
+                      : !invitedWallet ? <p>Switch to the designated creator wallet to launch.</p>
+                      : !matchesDeployedStrategy(review.market, review.leverage) ? <>
+                        <p>The deployed pilot supports BTC/USDC at 1×.</p>
+                        <button className="primary-button" type="button" disabled={busy} onClick={switchReviewToLivePilot}>Use BTC/USDC at 1×</button>
+                      </> : <button className="primary-button" type="button" disabled={busy || !client} onClick={authorizeLaunch}>Continue to launch</button>}
                   </div>
-                ) : isCreator ? <p>This strategy is a draft. The current launchpad can sign BTC/USDC at 1×.</p>
-                  : <p>This draft stays in your browser.</p>}
-                <button className="strategy-pilot-edit" type="button" disabled={busy} onClick={() => { setReview(undefined); setError(""); setStatus(""); }}>{isCreator ? "Edit launch details" : "Edit draft"}</button>
+                ) : null}
               </section>
             ) : (
               <form className="launch-form strategy-pilot-panel pilot-workspace-form" onSubmit={reviewLaunch} aria-label="Set up token launch">
                 <PilotLaunchFields value={fields} onChange={setFields} disabled={busy} maxMarginRaw={maxMarginRaw} markets={markets}
-                  marketStatus={marketStatus} catalog={catalog.data} artworkPreview={artworkPreview} />
+                  marketStatus={marketStatus} catalog={catalog.data} artworkPreview={artworkPreview}
+                  imageUploading={imageUploading} imageError={imageError} onRetryImage={() => {
+                    setImageUpload(undefined);
+                    setImageRetry(current => current + 1);
+                  }} />
                 <div className="launch-form-actions">
-                  <button className="launch-button" type="submit" disabled={busy}>{isCreator ? "Review launch" : "Review preview draft"} <ArrowIcon /></button>
+                  <button className="launch-button" type="submit" disabled={busy || imageUploading}>Review launch <ArrowIcon /></button>
                 </div>
               </form>
             )}
             {tokenError && !error && <p className="strategy-pilot-feedback" role="status">The launch status could not be read from RISE Mainnet.</p>}
-            {error && <p id="pilot-error" className="strategy-pilot-feedback" role="alert">{error}</p>}
-            {status && <p className="strategy-pilot-feedback" role="status">{status}</p>}
+            {error && !walletDialogVisible && <p id="pilot-error" className="strategy-pilot-feedback" role="alert">{error}</p>}
+            {status && !walletDialogVisible && <p className="strategy-pilot-feedback" role="status">{status}</p>}
           </div>
 
           <aside className="pilot-workspace-sidebar" aria-label="Strategy details">

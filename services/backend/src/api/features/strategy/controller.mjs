@@ -27,8 +27,26 @@ function mainnetCatalog() {
 }
 export async function handleStrategyMarkets(request, response, url) {
   if (await handleLifecycle(request, response, url)) return true;
+  if (request.method === "POST" && url.pathname === "/v1/strategy/pilot/authorize-launch") {
+    const wallet = await requireWallet(request);
+    limitSocialWrite(request, "pilot-launch:" + wallet);
+    if (wallet !== config.risexPilot?.creator) {
+      return send(request, response, 403, { error: "Use the pilot’s designated creator wallet." });
+    }
+    const payload = await readJson(request);
+    if (!pilotTeamCodes.accepts(payload?.code)) {
+      return send(request, response, 403, { error: "This team invite no longer grants access." });
+    }
+    const invite = process.env.RISEX_PILOT_CREATOR_INVITE?.trim();
+    if (!/^0x[a-f0-9]{64}$/i.test(invite ?? "")) {
+      return send(request, response, 503, { error: "Live launch authorization is unavailable on this instance." });
+    }
+    return send(request, response, 200, { invite });
+  }
   if (request.method === "POST" && url.pathname === "/v1/strategy/pilot/team-access") {
-    if ((!config.risexPilot && !config.risexTeamPilot) || !pilotTeamCodes.enabled) return send(request, response, 404, { error: "The team preview is unavailable." });
+    if ((!config.risexPilot && !config.risexTeamPilot) || !pilotTeamCodes.enabled) {
+      return send(request, response, 503, { error: "Team invite codes aren’t configured on this server. If you have a creator invite, you can enter it here to continue to launch." });
+    }
     requireOrigin(request);
     limitSocialWrite(request, "pilot-team:" + clientAddress(request, config.trustProxyClientIp));
     const payload = await readJson(request);
